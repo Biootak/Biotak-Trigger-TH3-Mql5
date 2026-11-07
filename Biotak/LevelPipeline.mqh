@@ -2626,6 +2626,10 @@ SPipelineResult ExecutePipeline(
     // one string compare per rebuild and one line of log per SHAPE change.
     // P-VIEW-05 (2026-10-16): the window is out of the shape too — a pan is not
     // a change of the built family and must not make the census speak.
+#ifdef DEBUG_BUILD
+    // P-PERF-179's law, the FIFTH walk: a witness-only census is compiled out of a
+    // shipped build. It costs one ObjectFind (plus one ObjectGetInteger) PER LINE on
+    // every render whose shape moved.
     {
         static string s_lastViewCensus = "";
         string shape = IntegerToString(result.lineCount) + ":" + IntegerToString(result.zoneCount);
@@ -2677,6 +2681,7 @@ SPipelineResult ExecutePipeline(
                   " stage=", buildStage);
         }
     }
+#endif
 
     result.success = true;
     return result;
