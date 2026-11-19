@@ -25,7 +25,7 @@
 #include "BaseKnot_Witness.mqh"
 
 // P-BK-113: the selected knot's owner-TF ATRs (ATR is above BaseKnotTool, so the walk
-// lives here — MT5 keeps the MT4 include site, flattened into this hub).
+// lives here â€” MT5 keeps the MT4 include site, flattened into this hub).
 #include "BaseKnot_Owner.mqh"
 
 // P-SIZE-1500 (2026-10-04): the two owners that drifted back over the ceiling were
@@ -90,14 +90,14 @@ bool CreateCustomPriceLine(double price, int digits,
     ObjectSetInteger(0, g_customPriceHorizontalLineName, OBJPROP_COLOR, GetCustomPriceRenderColor());
     ObjectSetInteger(0, g_customPriceHorizontalLineName, OBJPROP_STYLE, STYLE_SOLID);
     ObjectSetInteger(0, g_customPriceHorizontalLineName, OBJPROP_WIDTH, inpCustomPriceLevelWidth);
-    // P-UI-98d: SELECTABLE follows the ARMED/SET state now — an armed line
+    // P-UI-98d: SELECTABLE follows the ARMED/SET state now â€” an armed line
     // drags (this IS the movement, P-UI-48), a set line is inert so no gesture
     // of any other object can steal it. The transitions go through the ONE
     // owner (CustomPriceLineOwnArm); this writer only re-asserts the state.
     ObjectSetInteger(0, g_customPriceHorizontalLineName, OBJPROP_SELECTABLE, g_cpLineArmed);
     // P-UI-98p: the line is NEVER painted - the green circle is the placement
-    // (user order: «خط ابی کاستوم پرایس لازم نیست همین دایره سبز کفایت
-    // میکنه»). The object stays (the drag math, the grab test and the ladder
+    // (user order: Â«Ø®Ø· Ø§Ø¨ÛŒ Ú©Ø§Ø³ØªÙˆÙ… Ù¾Ø±Ø§ÛŒØ³ Ù„Ø§Ø²Ù… Ù†ÛŒØ³Øª Ù‡Ù…ÛŒÙ† Ø¯Ø§ÛŒØ±Ù‡ Ø³Ø¨Ø² Ú©ÙØ§ÛŒØª
+    // Ù…ÛŒÚ©Ù†Ù‡Â»). The object stays (the drag math, the grab test and the ladder
     // anchor all read it), only its picture goes. Skipped mid-gesture like
     // the selection above (P-BK-15); the transitions re-assert below.
     if(!g_customPriceLineDragging && !g_customPriceNativeDrag &&
@@ -139,28 +139,28 @@ void ClearCustomPriceSelection()
 }
 
 //==============================================================================
-// P-UI-98d — THE ARMED/SET MODEL OF THE TWO HAND-SET LINES, AND THEIR MARKERS.
+// P-UI-98d â€” THE ARMED/SET MODEL OF THE TWO HAND-SET LINES, AND THEIR MARKERS.
 //
-// User order: «خط کاستوم پرایس و خط step اول وقتی بعد جابجایی روش کلیک شد ست
-// نهایی بشه و با دبل کلیک فعال بشه؛ تا زمانی که ست نهایی نشده آزادنه درگ بشه»
-// and the marker order: «نشانهٔ رنگی (خط کاستوم سبز، step اول قرمز)، یک نشانه
-// باشه که خیلی مزاحم هم نباشه» + «وقتی لاین ها رو خاموش میکنم نشان ها هم نباشه».
+// User order: Â«Ø®Ø· Ú©Ø§Ø³ØªÙˆÙ… Ù¾Ø±Ø§ÛŒØ³ Ùˆ Ø®Ø· step Ø§ÙˆÙ„ ÙˆÙ‚ØªÛŒ Ø¨Ø¹Ø¯ Ø¬Ø§Ø¨Ø¬Ø§ÛŒÛŒ Ø±ÙˆØ´ Ú©Ù„ÛŒÚ© Ø´Ø¯ Ø³Øª
+// Ù†Ù‡Ø§ÛŒÛŒ Ø¨Ø´Ù‡ Ùˆ Ø¨Ø§ Ø¯Ø¨Ù„ Ú©Ù„ÛŒÚ© ÙØ¹Ø§Ù„ Ø¨Ø´Ù‡Ø› ØªØ§ Ø²Ù…Ø§Ù†ÛŒ Ú©Ù‡ Ø³Øª Ù†Ù‡Ø§ÛŒÛŒ Ù†Ø´Ø¯Ù‡ Ø¢Ø²Ø§Ø¯Ù†Ù‡ Ø¯Ø±Ú¯ Ø¨Ø´Ù‡Â»
+// and the marker order: Â«Ù†Ø´Ø§Ù†Ù‡Ù” Ø±Ù†Ú¯ÛŒ (Ø®Ø· Ú©Ø§Ø³ØªÙˆÙ… Ø³Ø¨Ø²ØŒ step Ø§ÙˆÙ„ Ù‚Ø±Ù…Ø²)ØŒ ÛŒÚ© Ù†Ø´Ø§Ù†Ù‡
+// Ø¨Ø§Ø´Ù‡ Ú©Ù‡ Ø®ÛŒÙ„ÛŒ Ù…Ø²Ø§Ø­Ù… Ù‡Ù… Ù†Ø¨Ø§Ø´Ù‡Â» + Â«ÙˆÙ‚ØªÛŒ Ù„Ø§ÛŒÙ† Ù‡Ø§ Ø±Ùˆ Ø®Ø§Ù…ÙˆØ´ Ù…ÛŒÚ©Ù†Ù… Ù†Ø´Ø§Ù† Ù‡Ø§ Ù‡Ù… Ù†Ø¨Ø§Ø´Ù‡Â».
 //
 // ARMED: the line answers MT4's own drag, and ONE small dot at the chart's
 // right edge marks it (green for the custom price line, red for the step-1
-// handles; time-0 anchoring — the pip labels' own — so it follows the market
-// with no per-bar write). SET: the line is inert — nothing can grab it, which
-// is also the "dragging other objects must not steal it" half — and the dot is
+// handles; time-0 anchoring â€” the pip labels' own â€” so it follows the market
+// with no per-bar write). SET: the line is inert â€” nothing can grab it, which
+// is also the "dragging other objects must not steal it" half â€” and the dot is
 // DELETED, not masked, so no other mask writer can resurrect it. A single
 // click sets; a double-click re-arms. The single click waits out the
 // double-click window in the pending slot (the sweep commits it), so the first
 // click of a double never sets first.
 //
-// The markers obey the LINES switch (g_linesVisible) and the hide-all state —
-// «فقط لاین ها» — and are re-owned by the same passes that already run (the
+// The markers obey the LINES switch (g_linesVisible) and the hide-all state â€”
+// Â«ÙÙ‚Ø· Ù„Ø§ÛŒÙ† Ù‡Ø§Â» â€” and are re-owned by the same passes that already run (the
 // render for the step-1 dots, this sync for the custom line's).
-// P-UI-98g (2026-09-22): they also obey the REVEAL latch — «فقط وقتی روش کلیک
-// کردیم دایره ها بیاد برای درگ کردن» — so an armed-but-unasked line keeps its
+// P-UI-98g (2026-09-22): they also obey the REVEAL latch â€” Â«ÙÙ‚Ø· ÙˆÙ‚ØªÛŒ Ø±ÙˆØ´ Ú©Ù„ÛŒÚ©
+// Ú©Ø±Ø¯ÛŒÙ… Ø¯Ø§ÛŒØ±Ù‡ Ù‡Ø§ Ø¨ÛŒØ§Ø¯ Ø¨Ø±Ø§ÛŒ Ø¯Ø±Ú¯ Ú©Ø±Ø¯Ù†Â» â€” so an armed-but-unasked line keeps its
 // circle parked.
 //==============================================================================
 void CustomPriceMarkerSync()
@@ -171,8 +171,8 @@ void CustomPriceMarkerSync()
     // P-UI-98p: the line itself is never painted at all - the circle below
     // is the whole face of the placement.
     // P-UI-151 (2026-10-02): AND THAT FACE IS NOW THE REVEAL LATCH'S, EXACTLY
-    // LIKE THE RED PAIR'S. User order: «این دایریه سبز اینطوری میمونه بد ...
-    // وقتی کلیک شد جای دیگه پنهان بشه و وقتی روش کلیک شد دیده بشه». P-UI-98q
+    // LIKE THE RED PAIR'S. User order: Â«Ø§ÛŒÙ† Ø¯Ø§ÛŒØ±ÛŒÙ‡ Ø³Ø¨Ø² Ø§ÛŒÙ†Ø·ÙˆØ±ÛŒ Ù…ÛŒÙ…ÙˆÙ†Ù‡ Ø¨Ø¯ ...
+    // ÙˆÙ‚ØªÛŒ Ú©Ù„ÛŒÚ© Ø´Ø¯ Ø¬Ø§ÛŒ Ø¯ÛŒÚ¯Ù‡ Ù¾Ù†Ù‡Ø§Ù† Ø¨Ø´Ù‡ Ùˆ ÙˆÙ‚ØªÛŒ Ø±ÙˆØ´ Ú©Ù„ÛŒÚ© Ø´Ø¯ Ø¯ÛŒØ¯Ù‡ Ø¨Ø´Ù‡Â». P-UI-98q
     // had the green circle up for as long as the placement lived, so the one
     // face of an invisible line (P-UI-98p) sat on the chart for ever. The
     // latch below is the SAME question the red circles answer through
@@ -215,27 +215,27 @@ void CustomPriceMarkerSync()
 }
 
 // P-UI-98d v2: the ride channel. A pan, a zoom or a window resize moves the
-// price scale under the handles — the same stream the leg meter's discs ride
+// price scale under the handles â€” the same stream the leg meter's discs ride
 // (P-LM-16b): every MOUSE_MOVE / CHART_CHANGE re-projects, guarded (a still
 // chart costs reads only, a write lands only on drift). The step-1 prices are
-// the render's own answers, stashed by the face owner — and OUTSIDE the
+// the render's own answers, stashed by the face owner â€” and OUTSIDE the
 // custom-price mode the stash is a stale answer, so the red handles park (a
 // resurrected handle over a mode that no longer owns a ladder is the bug).
 void HandsetMarkersRide()
 {
-    // P-PERF-157e (2026-10-29) — THE RIDE IS A RE-PROJECTION, NOT A HEARTBEAT.
+    // P-PERF-157e (2026-10-29) â€” THE RIDE IS A RE-PROJECTION, NOT A HEARTBEAT.
     //
     // MEASURED on the live MT5 chart (XAUUSDb,H4, 10:03:15..10:03:38, the
     // `[mvus]` line with the P-DIAG-164 stamps): `hs=9..62 ms cp=0 rest=0` on
     // plain mouse moves, i.e. THIS call owned the entire residual the four
     // per-tool stamps could not name. It ran on every move: three markers,
     // each paying four chart reads, an ObjectFind, a BMPFILE read, two
-    // distance reads and an UNGUARDED ZORDER write — whether or not anything
+    // distance reads and an UNGUARDED ZORDER write â€” whether or not anything
     // had moved. A marker's screen position is a function of (chart box,
     // price scale, price, latch) and nothing else, so the ride asks that key
     // first and returns when it is unchanged: five reads instead of ~thirty,
     // and zero writes on a still frame. A pan/zoom changes the scale, a
-    // resize changes the box, and a reveal / mute / arm is a latch change —
+    // resize changes the box, and a reveal / mute / arm is a latch change â€”
     // each still lands here on the very event that changed it.
     static bool   s_rPrimed  = false;
     static bool   s_rHidden  = false;
@@ -288,8 +288,8 @@ void HandsetMarkersRide()
     // P-UI-98l: and the ride obeys the LINES switch and the hide-all state
     // like every other marker owner (CustomPriceMarkerSync, the face owner) -
     // without these terms the L key parked the circles through the render and
-    // the very next mouse move put them back («لاین خاموش میکنم دایره هاش
-    // میمونه»).
+    // the very next mouse move put them back (Â«Ù„Ø§ÛŒÙ† Ø®Ø§Ù…ÙˆØ´ Ù…ÛŒÚ©Ù†Ù… Ø¯Ø§ÛŒØ±Ù‡ Ù‡Ø§Ø´
+    // Ù…ÛŒÙ…ÙˆÙ†Ù‡Â»).
     if(g_s1LinesArmed && g_s1HandleShown && g_s1MarkAbovePrice > 0.0 && g_linesVisible && !IsIndicatorHidden())
         HandsetHandleAt(S1MarkName(1), g_s1MarkAbovePrice, S1_HANDLE_RES);
     else
@@ -301,11 +301,11 @@ void HandsetMarkersRide()
 }
 
 //==============================================================================
-// P-UI-151 (2026-10-02) — ONE REVEAL ARCHITECTURE FOR EVERY HANDSET CIRCLE.
+// P-UI-151 (2026-10-02) â€” ONE REVEAL ARCHITECTURE FOR EVERY HANDSET CIRCLE.
 //
-// User order: «این دایریه سبز اینطوری میمونه بد ... وقتی کلیک شد جای دیگه پنهان
-// بشه و وقتی روش کلیک شد دیده بشه» and, on the shape of the code itself, «بهترین
-// معماری درست کن دیگه چون که من کدها رو محدودیت هاشو نمیدونم چطوریه».
+// User order: Â«Ø§ÛŒÙ† Ø¯Ø§ÛŒØ±ÛŒÙ‡ Ø³Ø¨Ø² Ø§ÛŒÙ†Ø·ÙˆØ±ÛŒ Ù…ÛŒÙ…ÙˆÙ†Ù‡ Ø¨Ø¯ ... ÙˆÙ‚ØªÛŒ Ú©Ù„ÛŒÚ© Ø´Ø¯ Ø¬Ø§ÛŒ Ø¯ÛŒÚ¯Ù‡ Ù¾Ù†Ù‡Ø§Ù†
+// Ø¨Ø´Ù‡ Ùˆ ÙˆÙ‚ØªÛŒ Ø±ÙˆØ´ Ú©Ù„ÛŒÚ© Ø´Ø¯ Ø¯ÛŒØ¯Ù‡ Ø¨Ø´Ù‡Â» and, on the shape of the code itself, Â«Ø¨Ù‡ØªØ±ÛŒÙ†
+// Ù…Ø¹Ù…Ø§Ø±ÛŒ Ø¯Ø±Ø³Øª Ú©Ù† Ø¯ÛŒÚ¯Ù‡ Ú†ÙˆÙ† Ú©Ù‡ Ù…Ù† Ú©Ø¯Ù‡Ø§ Ø±Ùˆ Ù…Ø­Ø¯ÙˆØ¯ÛŒØª Ù‡Ø§Ø´Ùˆ Ù†Ù…ÛŒØ¯ÙˆÙ†Ù… Ú†Ø·ÙˆØ±ÛŒÙ‡Â».
 //
 // P-UI-149 had answered HALF of it (the red pair's reveal was temporary) by
 // hard-coding the exceptions into the drop owner: a click on a rung-1 row was
@@ -313,7 +313,7 @@ void HandsetMarkersRide()
 // latch was neither read nor written. That is two rules pretending to be one, and
 // it is exactly the shape that leaves a "staying" circle behind (the green one,
 // by the user's own report). The question the click edge must answer is ONE
-// question — "did this click land on a handset marker?" — and each marker answers
+// question â€” "did this click land on a handset marker?" â€” and each marker answers
 // it with its own hit test:
 //
 //   * the custom price row (or the 19 px green circle drawn on it):
@@ -326,35 +326,61 @@ void HandsetMarkersRide()
 //   writer: a click that lands on no marker gives BOTH reveals back, and a live
 //   hand keeps its circles through the gesture flags. (The other reveal writers
 //   are the ones that already exist off a press: the claim a hand makes on either
-//   line — P-UI-98g — and the armed single-click contract. They stay: a hand on
+//   line â€” P-UI-98g â€” and the armed single-click contract. They stay: a hand on
 //   the line IS the request.)
 //
 //   The PLACEMENT is exempt, and it has to be: while `g_waitingForCustomPriceClick`
 //   is up the user is picking the price, so the click that settles it lands on
 //   empty chart BY DESIGN (the line still sits at the screen's middle, C key /
-//   ring PIN) — dropping the reveal there would hide the circle in the very
+//   ring PIN) â€” dropping the reveal there would hide the circle in the very
 //   gesture that asked for it, and `CreateCustomPriceLine` at the end of that
 //   path would then paint nothing at all.
 //
 // Cost: the click edge only. One completed click in custom-price mode runs at
 // most two hit tests (each one `ChartXYToTimePrice` plus a couple of reads) and
-// writes only when the answer CHANGED — an unrevealed pair costs the two tests
+// writes only when the answer CHANGED â€” an unrevealed pair costs the two tests
 // and no write, a revealed one that keeps its circle costs the same. The button
 // probe is the project's ONE witness (UILeftButtonUp, P-UI-73), so a CLICK the
-// terminal delivers on the PRESS — the measured twin transport — answers nothing
+// terminal delivers on the PRESS â€” the measured twin transport â€” answers nothing
 // and the real release still decides.
 //==============================================================================
+// P-UI-228 (2026-11-19): the reveal hit test is the CIRCLE'S OWN RECT while it
+// is shown, not the invisible line's whole-width price band. A click far from
+// the circle but on that band was read as "on the marker" and never parked it —
+// the user's «بعضی وقتا هرچی کلیک میکنم اون دایره سبز میمونه». When the circle is
+// PARKED the line's band is the only affordance left, so a click there reveals.
+bool CustomPriceMarkerHit(const int x, const int y)
+{
+    if(!g_customPriceLineCreated) return false;
+    int w = (int)ChartGetInteger(0, CHART_WIDTH_IN_PIXELS, 0);
+    int h = (int)ChartGetInteger(0, CHART_HEIGHT_IN_PIXELS, 0);
+    double pmax = ChartGetDouble(0, CHART_PRICE_MAX);
+    double pmin = ChartGetDouble(0, CHART_PRICE_MIN);
+    if(w <= 0 || h <= 0 || !(pmax > pmin)) return false;
+    double price = ObjectGetDouble(0, g_customPriceHorizontalLineName, OBJPROP_PRICE, 0);
+    if(!(price > 0.0) || !MathIsValidNumber(price)) return false;
+    int cy = (int)(((pmax - price) / (pmax - pmin)) * (double)h);
+    int cx = w / 2;
+    int half = CP_HANDLE_HALF;
+    return (MathAbs(x - cx) <= half && MathAbs(y - cy) <= half);
+}
+
 bool HandsetMarkerRevealAt(const int x, const int y)
 {
-    if(g_customPriceLineCreated && CustomPriceGrabAt(x, y))
+    if(g_customPriceLineCreated)
     {
-        if(!g_cpHandleShown)
+        bool onCircle = CustomPriceMarkerHit(x, y);
+        bool keep = g_cpHandleShown ? onCircle : CustomPriceGrabAt(x, y);
+        if(keep)
         {
-            g_cpHandleShown = true;
-            CustomPriceMarkerSync();
-            ThrottledChartRedraw();
+            if(!g_cpHandleShown)
+            {
+                g_cpHandleShown = true;
+                CustomPriceMarkerSync();
+                ThrottledChartRedraw();
+            }
+            return true;
         }
-        return true;   // the placement's own row: the click belongs to it
     }
     string row = "";
     if(Step1HandleUnderCursor(x, y, row))
@@ -382,7 +408,15 @@ void HandsetRevealDropOnForeignClick(const int x, const int y)
     // edge, and `shown` is false exactly then. The two hit tests are the price.
     if(HandsetMarkerRevealAt(x, y)) return;           // a marker's own click: nothing is dropped
     if(!g_cpHandleShown && !g_s1HandleShown) return;  // nothing revealed: nothing to drop
-    if(g_cpLineArmed) g_cpHandleShown = false;        // P-UI-225: a SET line keeps its ONLY face
+    // P-UI-227 (2026-11-18): THE GREEN CIRCLE IS A PURE REVEAL LATCH. The user's
+    // order: «وقتی بیرون از ناحیه کلیک میکنم یعنی دیگه بهش نیازی ندارم و باید دایره
+    // سبز بره و وقتی روش کلیک کردم دوباره بیاد». A click OUTSIDE the line means
+    // "I do not need it" — park it unconditionally, ARMED or SET. P-UI-225 had it
+    // park only when armed, so a SET line's circle stayed for ever. The line is
+    // never painted (P-UI-98p), so hiding the face must NOT change the armed/set
+    // state: a click on the parked row still re-arms (CustomPriceRearmClickAt),
+    // and HandsetMarkerRevealAt shows the circle again on that same click.
+    g_cpHandleShown = false;
     g_s1HandleShown = false;
     HandsetMarkersRide();   // one ride parks the green dot and both red circles
     ThrottledChartRedraw();
@@ -391,8 +425,8 @@ void HandsetRevealDropOnForeignClick(const int x, const int y)
 // P-UI-98e: A FRESH PLACEMENT IS BORN ARMED. The activation (the C key, the ring
 // PIN) deletes the line and creates a new one at the screen's middle; the
 // armed/set state is per PLACEMENT (P-UI-98d), so the new one must wake
-// draggable even when the user had SET the previous line — otherwise the very
-// first gesture on the fresh line is refused, and «قابل درگ کردن نیستش» returns
+// draggable even when the user had SET the previous line â€” otherwise the very
+// first gesture on the fresh line is refused, and Â«Ù‚Ø§Ø¨Ù„ Ø¯Ø±Ú¯ Ú©Ø±Ø¯Ù† Ù†ÛŒØ³ØªØ´Â» returns
 // for a second reason (the state, not the drag channel). ONE owner, called by
 // both activation paths, so the two can never disagree about what "fresh" means.
 void HandsetPlacementArm()
@@ -422,8 +456,8 @@ void HandsetPlacementArm()
 void CustomPriceLineOwnArm(const bool armed)
 {
     // P-UI-101 (2026-09-22): A LOCKED LINE NEVER ARMS. The lock's promise is
-    // «nothing moves it until I say so», and every way of grabbing this line runs
-    // through this flag — the claim asks it first (P-UI-98d), the creator
+    // Â«nothing moves it until I say soÂ», and every way of grabbing this line runs
+    // through this flag â€” the claim asks it first (P-UI-98d), the creator
     // publishes it as SELECTABLE, the double-click re-arm sets it. So the lock is
     // enforced HERE, in the one owner of the state, and not in a copy of the test
     // at each of those three places. (`want`, not `armed`: the parameter is const
@@ -447,32 +481,32 @@ void CustomPriceLineOwnArm(const bool armed)
     CustomPriceMarkerSync();
 }
 
-// P-UI-101 (2026-09-22) — THE PLACEMENT'S OWN LOCK, ONE OWNER.
+// P-UI-101 (2026-09-22) â€” THE PLACEMENT'S OWN LOCK, ONE OWNER.
 //
-// User order: «روی خط کاستوم پرایس که هولد کردم پنل تنظیماتش بازه بشه و بشه از
-// اونجا قفلش کرد». The lock is not the armed/set state (P-UI-98d): SET is one
+// User order: Â«Ø±ÙˆÛŒ Ø®Ø· Ú©Ø§Ø³ØªÙˆÙ… Ù¾Ø±Ø§ÛŒØ³ Ú©Ù‡ Ù‡ÙˆÙ„Ø¯ Ú©Ø±Ø¯Ù… Ù¾Ù†Ù„ ØªÙ†Ø¸ÛŒÙ…Ø§ØªØ´ Ø¨Ø§Ø²Ù‡ Ø¨Ø´Ù‡ Ùˆ Ø¨Ø´Ù‡ Ø§Ø²
+// Ø§ÙˆÙ†Ø¬Ø§ Ù‚ÙÙ„Ø´ Ú©Ø±Ø¯Â». The lock is not the armed/set state (P-UI-98d): SET is one
 // click away from being undone (a double-click re-arms it), while the lock is
 // released only from the panel. It is persisted with the placement, because the
 // placement survives a re-attach and a lock that did not would be a lie after
 // every recompile.
 //
 // The transition writes through the state owners, never around them: the armed
-// owner (which is also the ONE enforcement point — see its own note) and the
+// owner (which is also the ONE enforcement point â€” see its own note) and the
 // tooltip. A locked line is inert exactly like a SET one, so every law this
-// project already measured for SET — no claim, no selection, no carry, no ride
-// along with any foreign gesture — holds for it unchanged.
+// project already measured for SET â€” no claim, no selection, no carry, no ride
+// along with any foreign gesture â€” holds for it unchanged.
 void CustomPriceLineOwnLock(const bool locked)
 {
     if(g_customPriceLocked == locked) return;   // never write a state you would not change
     g_customPriceLocked = locked;
-    CustomPriceLineOwnArm(!locked);             // locked = inert · unlocked = draggable again
+    CustomPriceLineOwnArm(!locked);             // locked = inert Â· unlocked = draggable again
     RuntimeSettingsSaveOverridesThrottled();    // the placement's lock outlives the session
 }
 
 //==============================================================================
-// P-UI-98m — RE-ARMING A MASKED (SET) CUSTOM PRICE LINE (2026-09-22).
+// P-UI-98m â€” RE-ARMING A MASKED (SET) CUSTOM PRICE LINE (2026-09-22).
 //
-// User order: «وقتی سلکت نیس فقط همون دایره سبز بمونه ... خطو نشون نده».
+// User order: Â«ÙˆÙ‚ØªÛŒ Ø³Ù„Ú©Øª Ù†ÛŒØ³ ÙÙ‚Ø· Ù‡Ù…ÙˆÙ† Ø¯Ø§ÛŒØ±Ù‡ Ø³Ø¨Ø² Ø¨Ù…ÙˆÙ†Ù‡ ... Ø®Ø·Ùˆ Ù†Ø´ÙˆÙ† Ù†Ø¯Ù‡Â».
 // A masked line fires no OBJECT_CLICK, so the line's own click contract (which
 // lives on that event) cannot wake it. The press edge still sees the row -
 // CustomPriceGrabAt reads the object, masked or not - so the SET click is one
@@ -483,8 +517,8 @@ void CustomPriceLineOwnLock(const bool locked)
 // drops the second.
 //
 // P-UI-225 (2026-11-01) - ONE CLICK, NOT TWO. This owner required a double
-// click, and that requirement WAS the lottery the user named: «باید دابل کلیک
-// بکنم اونم شانسی بگیره فعال بشه که راحت درگه بشه». A SET line has no face to
+// click, and that requirement WAS the lottery the user named: Â«Ø¨Ø§ÛŒØ¯ Ø¯Ø§Ø¨Ù„ Ú©Ù„ÛŒÚ©
+// Ø¨Ú©Ù†Ù… Ø§ÙˆÙ†Ù… Ø´Ø§Ù†Ø³ÛŒ Ø¨Ú¯ÛŒØ±Ù‡ ÙØ¹Ø§Ù„ Ø¨Ø´Ù‡ Ú©Ù‡ Ø±Ø§Ø­Øª Ø¯Ø±Ú¯Ù‡ Ø¨Ø´Ù‡Â». A SET line has no face to
 // aim at - P-UI-98p never paints it, and SET used to park its green circle as
 // well - so the double had to land on an unseen row inside a 240 ms window. A
 // single click RE-ARMS now, and it is SPENT on that: `g_cpClickHandledMs` is
@@ -524,7 +558,7 @@ void CustomPriceRearmFinalize()
 }
 
 // The double-click window's own sweeper: a single click that stayed single
-// commits the SET here. Skipped while ANY handset gesture is live — the click
+// commits the SET here. Skipped while ANY handset gesture is live â€” the click
 // that opened a drag must not set the line under the user's hand.
 void HandsetClickSweep()
 {
@@ -544,8 +578,8 @@ void HandsetClickSweep()
             // P-UI-225: SET KEEPS THE GREEN CIRCLE. The line is never painted
             // (P-UI-98p), so parking the circle left the placement with NO face at
             // all - the user's click had to find an invisible row, which is the
-            // «سخت و شانسی» half of the report. P-UI-98m already says it: «وقتی
-            // سلکت نیس فقط همون دایره سبز بمونه». The circle is the re-arm target
+            // Â«Ø³Ø®Øª Ùˆ Ø´Ø§Ù†Ø³ÛŒÂ» half of the report. P-UI-98m already says it: Â«ÙˆÙ‚ØªÛŒ
+            // Ø³Ù„Ú©Øª Ù†ÛŒØ³ ÙÙ‚Ø· Ù‡Ù…ÙˆÙ† Ø¯Ø§ÛŒØ±Ù‡ Ø³Ø¨Ø² Ø¨Ù…ÙˆÙ†Ù‡Â». The circle is the re-arm target
             // now, and its tooltip says one click brings the line back.
             CustomPriceMarkerSync();
         }
@@ -563,7 +597,7 @@ void HandsetClickSweep()
             g_s1LinesArmed = false;   // SET: the factor stays, the ladder keeps the step
             g_s1HandleShown = false;  // P-UI-98g: nothing points at a set line
             // P-UI-224: the transition that used to fire on the REVEAL click.
-            // One flushed line, so «دایره آمد و بلافاصله رفت» is a timestamp.
+            // One flushed line, so Â«Ø¯Ø§ÛŒØ±Ù‡ Ø¢Ù…Ø¯ Ùˆ Ø¨Ù„Ø§ÙØ§ØµÙ„Ù‡ Ø±ÙØªÂ» is a timestamp.
             #ifndef BUILD_LITE
             DrawStripDiagEmit("[hs] SET committed row=" + s1SetRow +
                               " armed=0 shown=0");
@@ -575,7 +609,7 @@ void HandsetClickSweep()
 }
 
 //==============================================================================
-// P-UI-53 — THE DRAG OWNS THE VIEW UNTIL THE RELEASE.
+// P-UI-53 â€” THE DRAG OWNS THE VIEW UNTIL THE RELEASE.
 //
 // Reported: "while dragging, the chart behind scrolls/pans and the drag breaks -
 // lock or prepare the chart during the drag". The line's movement is MT4's own
@@ -674,11 +708,11 @@ void CustomPriceDragHealStale()
     CustomPriceDragLockOff();
     g_customPriceLineDragging = false;
     g_customPriceDragOwn = false;
-    // P-UI-224: a healed gesture is a SPENT gesture — the base goes with the
+    // P-UI-224: a healed gesture is a SPENT gesture â€” the base goes with the
     // flags, or the next foreign create rolls the line back to it (see
     // CustomPriceGrabBaseClear).
     CustomPriceGrabBaseClear();
-    // P-UI-98: a step-1 gesture whose release never arrived heals the same way —
+    // P-UI-98: a step-1 gesture whose release never arrived heals the same way â€”
     // the flags drop and the handle's selection goes (a stuck g_s1DragLive would
     // pin the handle's price forever, since the render skips its writes while the
     // flag is up). No forced frame here: the owed-frame machinery and the next
@@ -708,10 +742,10 @@ void CustomPriceDragHealStale()
 }
 
 //==============================================================================
-// P-UI-98j — THE STEP-1 PAIR HEALS ITSELF (2026-09-22).
+// P-UI-98j â€” THE STEP-1 PAIR HEALS ITSELF (2026-09-22).
 //
-// Reported: «بعضی وقتا این خطش ناپدید میشه step و دیگه نمیشه جابجاش کرد ...
-// تایم بالا میریم دوباره درست میشه». The shape is exact: a stashed handle
+// Reported: Â«Ø¨Ø¹Ø¶ÛŒ ÙˆÙ‚ØªØ§ Ø§ÛŒÙ† Ø®Ø·Ø´ Ù†Ø§Ù¾Ø¯ÛŒØ¯ Ù…ÛŒØ´Ù‡ step Ùˆ Ø¯ÛŒÚ¯Ù‡ Ù†Ù…ÛŒØ´Ù‡ Ø¬Ø§Ø¨Ø¬Ø§Ø´ Ú©Ø±Ø¯ ...
+// ØªØ§ÛŒÙ… Ø¨Ø§Ù„Ø§ Ù…ÛŒØ±ÛŒÙ… Ø¯ÙˆØ¨Ø§Ø±Ù‡ Ø¯Ø±Ø³Øª Ù…ÛŒØ´Ù‡Â». The shape is exact: a stashed handle
 // whose OBJECT is gone. The stash - and the red circle riding it - survives,
 // the claim refuses (ObjectFind < 0, P-UI-98e), and nothing re-creates the
 // line: steady-state frames are sealed by the geometry signature (the levels
@@ -729,7 +763,7 @@ void CustomPriceDragHealStale()
 // no rebuild in flight, a stashed handle whose price sits inside the RAW
 // visible window but whose object is gone arms the delete branch's own two
 // lines (redraw flag + generation bump) - an in-place re-assert, never a
-// wipe. The raw window (not the ±25% cull window) is the proof the line must
+// wipe. The raw window (not the Â±25% cull window) is the proof the line must
 // be painted: anything on screen is inside every cull window by construction
 // (P-PERF-04's margin covers the hysteresis band), so a correctly culled
 // off-screen line can never trip it, and a line the build legitimately
@@ -783,7 +817,7 @@ void Step1HandleHealMissing()
 void UpdateCustomPriceTooltip()
 {
     if(!g_customPriceLineCreated) return;
-    // P-UI-98g: the wording follows the state the user is actually in — an armed
+    // P-UI-98g: the wording follows the state the user is actually in â€” an armed
     // line whose handle is not up yet asks for the click that brings it up.
     string text = g_waitingForCustomPriceClick
                   ? "Current price: " + DoubleToString(g_customTHStartPrice, Digits) + " - Double-click to confirm"
@@ -807,19 +841,19 @@ static double s_ownLastWrite = 0.0;
 // A press that lands ON the custom price line is claimed by us and P-UI-49d
 // hands the movement to the terminal - correct for a GRAB, wrong for a DRAW: with
 // MT4's fib tool armed, the same press starts a fib and the line we just selected
-// is carried to the fib's other end («وقتی فیو یا باکس از همون محل میکشم کاستوم
-// پرایس جابجا میشه»). At the press the two are indistinguishable, so the answer
+// is carried to the fib's other end (Â«ÙˆÙ‚ØªÛŒ ÙÛŒÙˆ ÛŒØ§ Ø¨Ø§Ú©Ø³ Ø§Ø² Ù‡Ù…ÙˆÙ† Ù…Ø­Ù„ Ù…ÛŒÚ©Ø´Ù… Ú©Ø§Ø³ØªÙˆÙ…
+// Ù¾Ø±Ø§ÛŒØ³ Ø¬Ø§Ø¨Ø¬Ø§ Ù…ÛŒØ´Ù‡Â»). At the press the two are indistinguishable, so the answer
 // is the OUTCOME, and the outcome is an OBJECT: a gesture of ours never CREATES
 // one, and the terminal's own drawing tools always do. Two witnesses, both fed by
 // the one detector in OnChartEventHandler:
-//   * `s_cpForeignDrawUntil` — the WINDOW a foreign create opens. The claim asks
+//   * `s_cpForeignDrawUntil` â€” the WINDOW a foreign create opens. The claim asks
 //     it at the press edge: a draw that was already under way (MT4 creates a
 //     drawn object on the press) is refused before it can move anything at all.
-//   * `s_drawNotGrab`     — THIS GESTURE is a draw, not a grab. Set only while a
+//   * `s_drawNotGrab`     â€” THIS GESTURE is a draw, not a grab. Set only while a
 //     claim of ours is live; it stands the carry down and the release puts the
 //     line back. ONE flag for BOTH hand-set lines: a claim of the step-1 pair and
 //     a claim of the custom price line are mutually exclusive (one cursor, one
-//     gesture — the step claim runs first and the other yields), so there is never
+//     gesture â€” the step claim runs first and the other yields), so there is never
 //     a second gesture for it to describe, and each settle clears it.
 static uint s_cpForeignDrawUntil = 0;   // the deadline a foreign create opens
 static bool s_drawNotGrab      = false;  // the live gesture turned out to be a draw
@@ -849,7 +883,7 @@ static int    s_ownGrabY = 0;
 static double s_ownGrabCursorPrice = 0.0; // price under that pixel at the grab
 #define CP_DRAG_SLOP 3                    // px of vertical travel before it is a DRAG (P-UI-96: was 6; 6px ate precise nudges on coarse charts, clicks still filter via !pressEdge + jitter < 3px)
 // P-UI-99-OFF (2026-09-21, user order): CP_HOLD_MS / CP_HOLD_MOVE (the 500 ms
-// hold-to-arm beat, P-UI-97) are retired — the line's claim is immediate, the
+// hold-to-arm beat, P-UI-97) are retired â€” the line's claim is immediate, the
 // select/deselect pair carries the comfort instead. Restore is a git revert of
 // the claim block, not a rewrite.
 
@@ -864,17 +898,17 @@ static double s_ownGrabCursorPrice = 0.0; // price under that pixel at the grab
 // through the very price-per-pixel the chart is drawn at: the line as drawn plus a
 // few pixels, i.e. what the terminal itself uses - a normal press grabs the line, a
 // press clearly away still pans the chart.
-// P-UI-224 (2026-11-01) — THE GRAB BASE IS SPENT WHEN THE GESTURE ENDS.
+// P-UI-224 (2026-11-01) â€” THE GRAB BASE IS SPENT WHEN THE GESTURE ENDS.
 //
 // `s_ownGrabPrice` is "the price the line had when THIS gesture grabbed it". Its
-// two readers both run at the END of the gesture — `CustomPriceRestoreGrabPrice`
-// (P-UI-100b's draw rollback) and the release's echo test — so nothing ever
+// two readers both run at the END of the gesture â€” `CustomPriceRestoreGrabPrice`
+// (P-UI-100b's draw rollback) and the release's echo test â€” so nothing ever
 // cleared it, and the value outlived the gesture that wrote it. That stale base
 // is what `CustomPriceForeignDrawSeen` then used: the next foreign OBJECT_CREATE
 // (a box, a fib, a trendline the user drew) rolled the line back to a price from
 // a gesture that ended long ago AND opened the 600 ms `s_cpForeignDrawUntil`
-// window, during which the claim is refused — the measured «چندبار تلاش میکنم
-// تا یکیش بگیره». ONE owner, called by both ways a gesture can end: the release
+// window, during which the claim is refused â€” the measured Â«Ú†Ù†Ø¯Ø¨Ø§Ø± ØªÙ„Ø§Ø´ Ù…ÛŒÚ©Ù†Ù…
+// ØªØ§ ÛŒÚ©ÛŒØ´ Ø¨Ú¯ÛŒØ±Ù‡Â». ONE owner, called by both ways a gesture can end: the release
 // latch and the stale-drag heal. Zero cost per frame.
 void CustomPriceGrabBaseClear()
 {
@@ -899,10 +933,10 @@ bool CustomPriceGrabAt(const int x, const int y)
     // P-UI-224 (2026-11-01): IT DID NOT. `width + 4 + (CP_HANDLE_HALF -
     // HANDSET_HANDLE_HALF)` is `1 + 4 + 2` = 7 px at width 1, while the circle
     // the user aims at is 19 px (half `CP_HANDLE_HALF` = 9): the raster's own
-    // rim answered "not on the line" to every reader of this test — the reveal
+    // rim answered "not on the line" to every reader of this test â€” the reveal
     // (HandsetMarkerRevealAt), the claim (pixelHit), MT4's-hold recovery
-    // (atLineNow) and the deselect guard — so a press on the outer 3 px of the
-    // circle did nothing at all: «فعال شدن دایره سخت است». Derived from the
+    // (atLineNow) and the deselect guard â€” so a press on the outer 3 px of the
+    // circle did nothing at all: Â«ÙØ¹Ø§Ù„ Ø´Ø¯Ù† Ø¯Ø§ÛŒØ±Ù‡ Ø³Ø®Øª Ø§Ø³ØªÂ». Derived from the
     // raster's half now, widened by the line's own drawn half.
     int tolPx = CP_HANDLE_HALF + 1 + (int)inpCustomPriceLevelWidth / 2;
     if(tolPx < 5) tolPx = 5;
@@ -931,21 +965,21 @@ void HideAllTHObjectsPass()
 {
     // P-PERF-31: the walk lives in the visibility owner and follows the
     // object cache (only our objects, zero ObjectName calls over foreign
-    // chart objects, zero type probes — hiding needs no classification).
+    // chart objects, zero type probes â€” hiding needs no classification).
     // A fresh instance with a cold cache falls back to one legacy chart
     // scan for the previous instance's leftovers; steady state never scans.
     VisibilityHideAllCached();
-    // P-UI-194 (2026-10-20, ported 2026-10-21) — THE CACHE IS A WHITELIST, THE
-    // CHART IS THE TRUTH. MEASURED on MT4 «بعد از زدن دکمه f بعضی چیزها روی چارت
-    // میمونن»: the cache walk above only masks the names LevelPipeline/Labels
+    // P-UI-194 (2026-10-20, ported 2026-10-21) â€” THE CACHE IS A WHITELIST, THE
+    // CHART IS THE TRUTH. MEASURED on MT4 Â«Ø¨Ø¹Ø¯ Ø§Ø² Ø²Ø¯Ù† Ø¯Ú©Ù…Ù‡ f Ø¨Ø¹Ø¶ÛŒ Ú†ÛŒØ²Ù‡Ø§ Ø±ÙˆÛŒ Ú†Ø§Ø±Øª
+    // Ù…ÛŒÙ…ÙˆÙ†Ù†Â»: the cache walk above only masks the names LevelPipeline/Labels
     // registered. Families whose creators never touch the cache (the Factor
     // boundary/level lines, the pen's saved rows, session art) were never masked,
-    // so they survived the F press — while the G lock's own handler already walks
+    // so they survived the F press â€” while the G lock's own handler already walks
     // EVERY prefixed object. This is that same walk, one MASK instead of a
     // delete: every object carrying `inpObjectPrefix` is hidden, `_BK_` excepted
     // (P-BK-01: the Base/Knot layer ignores F by design). Cost: one
     // ObjectsTotal+ObjectName pass per hide TRANSITION (P-PERF-02 memoises the
-    // pass; a still frame pays nothing) — the same walk the lock pays today, not
+    // pass; a still frame pays nothing) â€” the same walk the lock pays today, not
     // the per-frame spray P-PERF-31 retired.
     VisibilityHideAllLegacyScan();
     // PERF: Batch special label hide - ObjectSetInteger is no-op if object doesn't exist
@@ -960,18 +994,18 @@ void HideAllTHObjectsPass()
     if(g_customPriceLineCreated)
         ObjectSetInteger(0, g_customPriceHorizontalLineName, OBJPROP_TIMEFRAMES, noPeriodsVal);
     // P-UI-98d: the handset handles hide with everything else (F key). They are
-    // screen-pixel BITMAP_LABELs — no TF mask applies — so they PARK off-window;
+    // screen-pixel BITMAP_LABELs â€” no TF mask applies â€” so they PARK off-window;
     // the next sync (ride channel / face owner) re-places them on the show path.
     HandsetHandlePark(g_cpMarkerName, CP_HANDLE_RES);
     HandsetHandlePark(S1MarkName(1), S1_HANDLE_RES);
     HandsetHandlePark(S1MarkName(-1), S1_HANDLE_RES);
-    // P-UI-160b (2026-10-16) — THE DRAWING FAMILIES RIDE THE SAME MUTE.
-    // The report: «دکمه f که فقط زون ها رو خاموش و روشن میکنه پیس همه رو باید
-    // خاموش بکنه». The cache walk above hides the level families; the drawing
+    // P-UI-160b (2026-10-16) â€” THE DRAWING FAMILIES RIDE THE SAME MUTE.
+    // The report: Â«Ø¯Ú©Ù…Ù‡ f Ú©Ù‡ ÙÙ‚Ø· Ø²ÙˆÙ† Ù‡Ø§ Ø±Ùˆ Ø®Ø§Ù…ÙˆØ´ Ùˆ Ø±ÙˆØ´Ù† Ù…ÛŒÚ©Ù†Ù‡ Ù¾ÛŒØ³ Ù‡Ù…Ù‡ Ø±Ùˆ Ø¨Ø§ÛŒØ¯
+    // Ø®Ø§Ù…ÙˆØ´ Ø¨Ú©Ù†Ù‡Â». The cache walk above hides the level families; the drawing
     // families never had a seat there (they are not in the object cache and
     // their writers are action-driven), so F left them standing. Each family
-    // answers through its OWN owner — mask what a mask can reach, park what it
-    // cannot — and its riders carry the same hidden term, so no channel can
+    // answers through its OWN owner â€” mask what a mask can reach, park what it
+    // cannot â€” and its riders carry the same hidden term, so no channel can
     // re-show what the mute took (the P-PERF-02 law: hide is a STATE, once per
     // transition). The TH3 family and the leg meter are guarded the same way
     // the session cancel above is (Lite does not manage them).
@@ -995,12 +1029,12 @@ void HideAllTHObjectsPass()
                       " lm=" + IntegerToString(drawLm) +
                       " hr=" + IntegerToString(drawHr) +
                       " pa=" + IntegerToString(drawPa));
-    // P-UI-160c (2026-10-20, ported 2026-10-21) — THE MEASUREMENT BEHIND «بعضی
-    // چیزها رو جا میزاره». The hide pass is a whitelist: the object cache, five
+    // P-UI-160c (2026-10-20, ported 2026-10-21) â€” THE MEASUREMENT BEHIND Â«Ø¨Ø¹Ø¶ÛŒ
+    // Ú†ÛŒØ²Ù‡Ø§ Ø±Ùˆ Ø¬Ø§ Ù…ÛŒØ²Ø§Ø±Ù‡Â». The hide pass is a whitelist: the object cache, five
     // named labels, the handsets and the drawing families. Anything ELSE that
     // carries our prefix was never masked, so it survives the press and the user
     // reports it as "some things are left". This walks the chart ONCE PER HIDE
-    // TRANSITION (never per frame — P-PERF-02's law) and names every prefixed
+    // TRANSITION (never per frame â€” P-PERF-02's law) and names every prefixed
     // object still painted, so the fix is aimed by evidence instead of guessed.
     // `_BK_` is reported separately: P-BK-01 says the Base/Knot layer ignores F
     // BY DESIGN, so a surviving BK name is the contract working, not this defect.
@@ -1032,16 +1066,16 @@ bool HideAllTHObjects()
     if(g_hideAllApplied) return false;
     g_hideAllApplied = true;
     HideAllTHObjectsPass();
-    // Written outside the visibility guard → invalidate every stored mask.
+    // Written outside the visibility guard â†’ invalidate every stored mask.
     BumpTfEpoch();
     return true;
 }
 
-// P-UI-160b (2026-10-16) — the SHOW half of the drawing families' mute answer.
+// P-UI-160b (2026-10-16) â€” the SHOW half of the drawing families' mute answer.
 // Same owner as the hide half above (this file owns both ends of the F
 // transition), and P-SIZE-1500 is why it is a function here instead of the show
 // branch's own block: the Objects hub called it inline and crossed the ceiling.
-// Each family comes back through its own owner — the patterns re-assert their
+// Each family comes back through its own owner â€” the patterns re-assert their
 // ladders (one lit, P-TH3-P6f), the legs re-place their icons through the ride,
 // the rays/paths through their followers, the base band takes its mask off.
 void ShowAllDrawingFamilies()
@@ -1074,7 +1108,7 @@ void ShowAllDrawingFamilies()
 #property strict
 
 //==============================================================================
-// P-PERF-38c — ONE-TIME MIGRATION OFF THE TIMEFRAME-NAMED SCHEME
+// P-PERF-38c â€” ONE-TIME MIGRATION OFF THE TIMEFRAME-NAMED SCHEME
 //
 // P-PERF-38 made the level-object prefix timeframe-free, so a chart that had
 // been drawn by an older build still holds one whole namespace per timeframe it
@@ -1118,7 +1152,7 @@ void MigrateTimeframeNamedObjects()
 }
 
 //==============================================================================
-// P-PERF-38d — TOPOLOGY ADOPTION ACROSS MT4'S FORCED RELOAD
+// P-PERF-38d â€” TOPOLOGY ADOPTION ACROSS MT4'S FORCED RELOAD
 //
 // P-PERF-38 named the level family without the timeframe and P-PERF-38b stopped
 // the teardown from deleting it. On their own those two are NOT enough, and the
@@ -1133,7 +1167,7 @@ void MigrateTimeframeNamedObjects()
 //
 // So the new instance is TOLD. At teardown an ordinary timeframe change writes
 // ONE per-chart fingerprint of the inputs that decide WHICH objects may exist
-// (the naming scheme, the mode, and the other structure-defining inputs) — never
+// (the naming scheme, the mode, and the other structure-defining inputs) â€” never
 // the prices, which genuinely do change per timeframe. At init that fingerprint
 // is compared, and on a match the first pass adopts the previous instance's
 // topology: no wipe, no staging restart, and the timeframe change reduces to a
@@ -1146,7 +1180,7 @@ void MigrateTimeframeNamedObjects()
 // chart the indicator was just REMOVEd from) means no adoption, i.e. exactly the
 // old behaviour. A wrong "same" can only ever skip a wipe, and a skipped wipe is
 // safe here because every object the render does not produce is still swept by
-// CleanupSurplusPipeline and the label generation sweep — both run on every
+// CleanupSurplusPipeline and the label generation sweep â€” both run on every
 // render.
 #define NAME_SCHEME_ID 40
 
@@ -1156,9 +1190,9 @@ string AdoptionStampName() { return "Biotak_AdoptTopology_" + GetCachedChartIdSt
 // objects already on the chart are still correct: on a match the first pass
 // ADOPTS them, so a timeframe switch is one in-place property pass instead of a
 // wipe and a staged rebuild. It names every input that decides WHICH NAMES may
-// exist — naming scheme, mode, level count, start-point type, LS-first, harmonic
-// pair — because a name mismatch is never repaired in place (a mode change renames
-// the whole family). P-LEVEL-FOREIGN-02 — the PRICES left the stamp: a stale price
+// exist â€” naming scheme, mode, level count, start-point type, LS-first, harmonic
+// pair â€” because a name mismatch is never repaired in place (a mode change renames
+// the whole family). P-LEVEL-FOREIGN-02 â€” the PRICES left the stamp: a stale price
 // is repaired by `SweepForeignLadderObjects()` (LevelPipeline) on the one frame the
 // ladder PITCH changed (measured: 250-300 ms teardown + four 60-95 ms frames per
 // switch on MT5, ~30 ms on MT4). NAME_SCHEME_ID 39 -> 40 refuses every stamp a
@@ -1197,7 +1231,7 @@ void ClearTopologyAdoptionStamp()
    if(GlobalVariableCheck(n)) GlobalVariableDel(n);
 }
 
-// Resolved ONCE per instance, at the end of OnInitHandler — after the custom-
+// Resolved ONCE per instance, at the end of OnInitHandler â€” after the custom-
 // price restore has had its say about `g_thStartPointType`, which is one of the
 // fingerprint's inputs. The VALUE itself lives in GlobalVariables.mqh: the
 // pipeline's ladder sweep reads it too, and LevelPipeline.mqh is included
@@ -1205,17 +1239,17 @@ void ClearTopologyAdoptionStamp()
 // for a global.
 
 //==============================================================================
-// P-VIEW-05 (2026-09-30) — THE CHART IS THE WITNESS; THE STAMP IS ONLY A CLAIM.
+// P-VIEW-05 (2026-09-30) â€” THE CHART IS THE WITNESS; THE STAMP IS ONLY A CLAIM.
 //
-// The user's report, third time: «هنوز موقع تعویض تایم فریم سطوح حذف و رسم مجدد داره»
-// — on a timeframe switch the levels are deleted and drawn again from zero. The
+// The user's report, third time: Â«Ù‡Ù†ÙˆØ² Ù…ÙˆÙ‚Ø¹ ØªØ¹ÙˆÛŒØ¶ ØªØ§ÛŒÙ… ÙØ±ÛŒÙ… Ø³Ø·ÙˆØ­ Ø­Ø°Ù Ùˆ Ø±Ø³Ù… Ù…Ø¬Ø¯Ø¯ Ø¯Ø§Ø±Ù‡Â»
+// â€” on a timeframe switch the levels are deleted and drawn again from zero. The
 // wipe on that path has ONE author (`shouldClearLevels`), and it can only be true
 // on a freshly reloaded instance for one of two reasons: `g_forceClearOnNextDraw`
 // (raised by the frame when `!g_adoptPreviousTopology`) or a topology-signature
 // difference. Both reduce to the SAME fact: this function said NO.
 //
 // And it can say NO without a word. The old body opened with
-// `if(!GlobalVariableCheck(n)) return;` — a GlobalVariable that is not there (a
+// `if(!GlobalVariableCheck(n)) return;` â€” a GlobalVariable that is not there (a
 // first attach, a stamp a removing teardown deleted, the terminal's own variable
 // store having been rewritten) returned with `adopt = false` and printed
 // NOTHING, because the warning below is in the OTHER branch. So a timeframe
@@ -1239,7 +1273,7 @@ void ClearTopologyAdoptionStamp()
 //
 // The handoff side prints its own `probe=handoff` line from the teardown, so the
 // pair "what the chart held when we left" / "what it holds when we come back" is
-// two numbers in one log — which is also the only honest way to answer "does the
+// two numbers in one log â€” which is also the only honest way to answer "does the
 // terminal delete our objects on a period change, or do we".
 //==============================================================================
 int LevelFamilyObjectsOnChart()
@@ -1271,7 +1305,7 @@ void ResolveTopologyAdoption()
    int stored = haveStamp ? (int)GlobalVariableGet(n) : 0;
    int live = AdoptionFingerprint();
    bool stampOk = (haveStamp && stored == live);
-   // P-PERF-106 (2026-10-16) — THE STAMP ALREADY ANSWERED: DO NOT WALK.
+   // P-PERF-106 (2026-10-16) â€” THE STAMP ALREADY ANSWERED: DO NOT WALK.
    //
    // LevelFamilyObjectsOnChart() is a whole-chart walk (~1200 ObjectName
    // calls, measured 344-1344 ms on the user's chart, 2026-10-16) and it
@@ -1287,7 +1321,7 @@ void ResolveTopologyAdoption()
    // an explicit clear, and this probe has no business rewriting that path.
    bool familyHere = (preexist > 0 && inpShowTHLevels && !IsIndicatorHidden());
    g_adoptPreviousTopology = (stampOk || familyHere);
-   // P-PERF-38e: a stamp that is PRESENT and mismatched still names its terms —
+   // P-PERF-38e: a stamp that is PRESENT and mismatched still names its terms â€”
    // that is a genuine input change (mode, max levels, start point, LS-first,
    // harmonic pair) and the wipe is the correct answer for it.
    if(haveStamp && !stampOk)
@@ -1297,7 +1331,7 @@ void ResolveTopologyAdoption()
                         " lsFirst=", (inpLSFirst ? 1 : 0), ")");
    // P-PERF-102 (2026-10-16): was ungated on purpose while the stamp logic was
    // under test (it is the author of the wipe, or the proof there was none).
-   // Test over — the user runs this for trading and every attach printed it, so
+   // Test over â€” the user runs this for trading and every attach printed it, so
    // MT5 gates it to DEBUG. MT4 keeps the ungated line (its tree is the logic
    // reference and the gate is this platform's hygiene, not a behaviour change).
    _LOG_GATE_D Print("[P-VIEW] probe=adopt stamp=", (haveStamp ? 1 : 0), " stored=", stored,
@@ -1307,7 +1341,7 @@ void ResolveTopologyAdoption()
 }
 
 //==============================================================================
-// P-PERF-95 (BUG-04, 2026-10-13) — THE PERIOD THAT SURVIVES THE RELOAD.
+// P-PERF-95 (BUG-04, 2026-10-13) â€” THE PERIOD THAT SURVIVES THE RELOAD.
 //
 // The frame decides `timeframeChanged` from a function-local static
 // (`s_lastPeriod`, OnCalculateHandler). That is a correct witness on MT4, where
@@ -1315,7 +1349,7 @@ void ResolveTopologyAdoption()
 // MT5: the terminal deinitialises the indicator on REASON_CHARTCHANGE and
 // brings a fresh one up, so every static is re-initialised to its declaration
 // value and the first frame after the switch always reads `s_lastPeriod == -1`
-// — which the test below correctly reports as "no change". The
+// â€” which the test below correctly reports as "no change". The
 // CACHE_INV_TIMEFRAME arm was therefore unreachable on the exact event it
 // exists for, and the switch was left to be handled by paths that were never
 // designed for it. (The arm was not 100 % dead: toggling the timeframe LOCK
@@ -1325,7 +1359,7 @@ void ResolveTopologyAdoption()
 // cross-reload fact in this file is: one terminal GlobalVariable, written by
 // the teardown that is unloading (the same branch that already writes the
 // topology stamp) and read once by the new instance. One write per switch, one
-// read per attach — no per-frame cost, and no dependence on a static that MT5
+// read per attach â€” no per-frame cost, and no dependence on a static that MT5
 // guarantees will be gone.
 //
 // A first-ever attach has no stamp: `stored == 0` is "no previous instance",
@@ -1341,7 +1375,7 @@ void SavePeriodStamp()
    GlobalVariableSet(LastPeriodStampName(), (double)Period());
 }
 
-// Resolved ONCE per instance, at the end of OnInitHandler — the period cannot
+// Resolved ONCE per instance, at the end of OnInitHandler â€” the period cannot
 // change between OnInit and the first frame, so one read is enough.
 void ResolvePeriodChangeAttach()
 {
@@ -1353,14 +1387,14 @@ void ResolvePeriodChangeAttach()
    g_periodChangedOnAttach = (haveStamp && stored > 0 && stored != live);
    GlobalVariableSet(n, (double)live);
    // P-PERF-102 (2026-10-16): gated to DEBUG for the same reason the adoption
-   // probe above is — verification is complete and the line printed every attach.
+   // probe above is â€” verification is complete and the line printed every attach.
    _LOG_GATE_D Print("[P-PERF] probe=period stored=", stored, " live=", live,
          " changed=", (g_periodChangedOnAttach ? 1 : 0), " reason=", UninitializeReason());
    g_pInitMsAdopt += GetTickCount() - _adoptT2;   // P-PERF-110
 }
 
 //==============================================================================
-// P-UI-56 — the custom-price SOURCE has ONE owner and ONE precedence. The whole
+// P-UI-56 â€” the custom-price SOURCE has ONE owner and ONE precedence. The whole
 // level family is anchored on `GetMidpointPrice(g_thStartPointType)` ->
 // `g_customTHStartPrice`, and it was resolved by TWO copies of the same
 // three-branch chain (here and in RedrawAllObjects) carrying two defects that only
@@ -1368,7 +1402,7 @@ void ResolvePeriodChangeAttach()
 // charts of one symbol shared one price; (2) the INPUT silently outranked and
 // OVERWROTE the placement keys. ONE owner answers "what is the custom price of
 // THIS chart?": the user's own chart-keyed placement BEATS the static input, and
-// the input is only the seed when the chart has no placement of its own — it never
+// the input is only the seed when the chart has no placement of its own â€” it never
 // writes the placement keys (so the OFF paths still return to the input).
 //==============================================================================
 string CustomPriceGVName()         { return "Biotak_CustomPrice_" + GetCachedChartIdStr(); }
@@ -1428,7 +1462,7 @@ void CustomPriceForgetPlacement()
 
 // The resolver's result. Ints, not an enum: both call sites are ABOVE this block
 // in the translation unit, and MQL4 type resolution is positional.
-#define CPSRC_NONE   0   // no placement and no input price → not the custom-price start point
+#define CPSRC_NONE   0   // no placement and no input price â†’ not the custom-price start point
 #define CPSRC_PLACED 1   // the user's own price on this chart (wins over the input)
 #define CPSRC_INPUT  2   // the Input's seed price (the "default state")
 
@@ -1468,18 +1502,18 @@ int CustomPriceResolveSource(double &priceOut, bool &overrideFlagOut)
 }
 
 //+------------------------------------------------------------------+
-//| P-ARCH-03 (2026-09-29) — TWO BUILDS, ONE CHART, ONE SET OF NAMES.|
+//| P-ARCH-03 (2026-09-29) â€” TWO BUILDS, ONE CHART, ONE SET OF NAMES.|
 //|                                                                  |
 //| Lite is Full minus features, NOT a differently named family:     |
 //| both units paint the SAME object names (that is what makes a     |
 //| switch between them keep the chart). Two of them on one chart is  |
-//| therefore two writers per name — one deletes what the other drew, |
+//| therefore two writers per name â€” one deletes what the other drew, |
 //| the countdown is re-created twice a second, the TRex card's inks  |
 //| have two owners, and a whole price band can stay missing while    |
 //| the other half is drawn correctly. That is exactly the report     |
-//| this session chased: «سطوح حذف میشه ولی دیگه نمیاد» + «ثانیه شمار  |
-//| هی حذف و رسم میشه» + «رنگ آبی TR عوض میشه» + the empty band in   |
-//| the user's screenshot — ALL ONE CAUSE, and the user FOUND it by   |
+//| this session chased: Â«Ø³Ø·ÙˆØ­ Ø­Ø°Ù Ù…ÛŒØ´Ù‡ ÙˆÙ„ÛŒ Ø¯ÛŒÚ¯Ù‡ Ù†Ù…ÛŒØ§Ø¯Â» + Â«Ø«Ø§Ù†ÛŒÙ‡ Ø´Ù…Ø§Ø±  |
+//| Ù‡ÛŒ Ø­Ø°Ù Ùˆ Ø±Ø³Ù… Ù…ÛŒØ´Ù‡Â» + Â«Ø±Ù†Ú¯ Ø¢Ø¨ÛŒ TR Ø¹ÙˆØ¶ Ù…ÛŒØ´Ù‡Â» + the empty band in   |
+//| the user's screenshot â€” ALL ONE CAUSE, and the user FOUND it by   |
 //| removing the Lite unit from the chart. MEASURED, from the         |
 //| terminal's own log (EURUSD,M15):                                  |
 //|   23:23:44.792  BiotakProject\Biotak Trigger TH3 Lite  loaded     |
@@ -1493,7 +1527,7 @@ int CustomPriceResolveSource(double &priceOut, bool &overrideFlagOut)
 //|                                                                  |
 //| Cost: one chart enumeration at init only (no per-frame work).     |
 //+------------------------------------------------------------------+
-// P-ARCH-03b (2026-10-29) — A RELOAD IS NOT A DUPLICATE, AND IT MUST NOT KILL
+// P-ARCH-03b (2026-10-29) â€” A RELOAD IS NOT A DUPLICATE, AND IT MUST NOT KILL
 // THE UNIT THAT IS ARRIVING.
 //
 // `th3 > 1` means "two entries in THIS chart's list spell our own name". That is
@@ -1504,16 +1538,16 @@ int CustomPriceResolveSource(double &priceOut, bool &overrideFlagOut)
 // the incoming instance spends in OnInit. MEASURED on the live terminal
 // (AUDUSDb,H1 today): 09:45:04.310 and 10:32:20.741 both read
 // `ui skins warmed` + `leftovers@oninit` (the NEW unit's own init) and then, in
-// the SAME millisecond, P-ARCH-03 and an `OnDeinit reason=8` — reason 8 is
+// the SAME millisecond, P-ARCH-03 and an `OnDeinit reason=8` â€” reason 8 is
 // REASON_INITFAILED, i.e. that deinit was the refused unit's OWN. Three of the
 // three P-ARCH-03 lines in the whole day are that shape, all on one chart, and
-// each one left the chart with NO unit at all — the report the user reads as
-// «یکی روی اون یکی اثر میذاره».
+// each one left the chart with NO unit at all â€” the report the user reads as
+// Â«ÛŒÚ©ÛŒ Ø±ÙˆÛŒ Ø§ÙˆÙ† ÛŒÚ©ÛŒ Ø§Ø«Ø± Ù…ÛŒØ°Ø§Ø±Ù‡Â».
 //
 // So the same-name case no longer refuses at init. It arms a LATE re-check
 // (first pump, ~250 ms after the reload has settled): a real second attachment
 // is still there, a reload is gone. The FOREIGN-sibling case (Full + Lite on one
-// chart, a name that is not ours) stays an immediate refusal — that pair is
+// chart, a name that is not ours) stays an immediate refusal â€” that pair is
 // permanent and incompatible, not a hand-off.
 //
 // The two instances on TWO charts are untouched by any of this: the oracle is
@@ -1522,7 +1556,7 @@ int CustomPriceResolveSource(double &priceOut, bool &overrideFlagOut)
 // instances share through the terminal is chart-keyed on purpose (GlobalVariables
 // `Biotak_*_<chartId>` / `Biotak_HTF_<chartId>_*`, engine resources
 // `BTRS_<ChartID()>_*`, the adoption/name-scheme stamps), and chart objects are
-// per-chart by construction — so the two units are separate fingerprints by
+// per-chart by construction â€” so the two units are separate fingerprints by
 // design, and nothing in this function is what keeps them apart.
 #define P_ARCH03_SETTLE_MS 250
 bool g_siblingDupPending = false;   // same-name duplicate seen at init; re-check owed
@@ -1556,7 +1590,7 @@ int TH3SiblingScanNames(string &names, bool &foreignSibling)
 void TH3SiblingReport(const int th3, const string names, const bool refused)
 {
    Print("[E][ARCH] P-ARCH-03: ", th3, " builds of this indicator on ONE chart: ", names,
-         " — they paint the SAME object names, so each one deletes what the other drew "
+         " â€” they paint the SAME object names, so each one deletes what the other drew "
          "(missing price bands, a countdown re-created every second, two writers on the "
          "TRex card's colours). ",
          (refused ? "This unit will not load. Remove all but ONE and re-add it."
@@ -1595,11 +1629,11 @@ void TH3SiblingUnitLateCheck()
    if(th3 > 1 || foreignSibling) TH3SiblingReport(th3, names, false);
 }
 
-// P-UI-142 — LATE discrete restore (Full only, from InitializeUISupport AFTER the
+// P-UI-142 â€” LATE discrete restore (Full only, from InitializeUISupport AFTER the
 // OV_ overrides are loaded). The early block above restores chart-key-else-dialog
 // (Lite keeps it: no kit there); this one restores chart-key-else-OV_-mirror, so a
 // toggle the panel wrote survives the restart instead of disagreeing with its own
-// row. Same keys, same single-owner apply paths — only the fallback got durable.
+// row. Same keys, same single-owner apply paths â€” only the fallback got durable.
 void RestoreDiscreteToggles()
 {
    string cid = GetCachedChartIdStr();
@@ -1636,14 +1670,14 @@ int OnInitHandler() {
     // THE SETTINGS SEED IS THE FIRST STATEMENT OF THE INIT PATH (AGENTS.md: settings
     // live in RuntimeSettings.mqh, seeded before anything reads one). It copies the MT4
     // Inputs-dialog values into the runtime mirrors and touches NO chart object, no
-    // GlobalVariable and no surface — so nothing above it can read a fake default, and
+    // GlobalVariable and no surface â€” so nothing above it can read a fake default, and
     // a refused unit (below) still has not touched the chart it refuses to share.
     RuntimeSettingsInit();
     // P-ARCH-03: the one-chart-one-unit REFUSAL lands before the first piece of chart
-    // work — the legacy sweep below DELETES objects, and a unit that will not load must
+    // work â€” the legacy sweep below DELETES objects, and a unit that will not load must
     // not delete a live unit's objects. (The seed above is a pure copy, not chart work.)
     // P-PERF-110 (2026-10-17): this pair was the ONLY code outside every phase
-    // bracket — today's switch log showed ind=578 with all named fields summing
+    // bracket â€” today's switch log showed ind=578 with all named fields summing
     // to 157, and only this block could own the missing ~420 ms. front= names it.
     uint pFrontTick = GetTickCount();
     if(TH3SiblingUnitOnChart()) return INIT_FAILED;
@@ -1660,11 +1694,11 @@ int OnInitHandler() {
     //--- terminal cannot deliver, or two shortcuts on one key, is named instead of
     //--- being a key that silently does nothing.
     HotkeyAudit();
-    //--- P-BUILD-08 (2026-09-29, supersedes P-UI-134/134b/134c) — THE LINE IS THE
+    //--- P-BUILD-08 (2026-09-29, supersedes P-UI-134/134b/134c) â€” THE LINE IS THE
     //--- CODE, BEFORE ANY CLOCK OR TAG CAN LIE ABOUT IT.
     //--- The old tag was a hand-typed word ("T2") that stayed "T2" across every
     //--- build of 09-29, so a chart holding an hours-old ex4 printed the same line
-    //--- as the fresh one — measured: the tab track read -16924895 (0xFEFDBF21) on
+    //--- as the fresh one â€” measured: the tab track read -16924895 (0xFEFDBF21) on
     //--- an ex4 that predated the P-DRAW-89 tone fix while this tree computes
     //--- 2892316 = RGB(28,34,44). `TH3_BUILD_TAG` is now `TH3_SRC_HASH`, a SHA-256
     //--- over the bytes this unit compiles (Biotak/BuildHash.mqh, generated by the
@@ -1672,13 +1706,13 @@ int OnInitHandler() {
     //--- prints the hash the last build wrote beside this terminal and `match=NO`
     //--- is a chart running an older ex4, said out loud instead of inferred.
     //--- `__DATETIME__` answers "when was this compiled" and is kept as the clock;
-    //--- it cannot answer "which code" — a compile fed a stale DrawStrip.mqh
+    //--- it cannot answer "which code" â€” a compile fed a stale DrawStrip.mqh
     //--- answers "now" (measured on the 19:02:42 ex4, whose TABCENSUS printed a
     //--- tone the current StrapBodyTone cannot produce: its whole output space is
     //--- R 18-29, G 22-35, B 29-46).
 #ifndef BUILD_LITE
     // P-BUILD-01: the strip is a Full surface, so the Lite unit has neither the
-    // names nor the functions — the probe lives where the strip does (compile error
+    // names nor the functions â€” the probe lives where the strip does (compile error
     // 256/168 on the 2026-09-29 Lite build was this line read without the guard).
     int probeTone = (int)StrapBodyTone(DSTRIP_BODY_TOP, DSTRIP_GEAR_GRID_TOP - DSTRIP_BODY_TOP, 314);
     int probeFill = (int)DrawStripPlateFill();
@@ -1686,8 +1720,8 @@ int OnInitHandler() {
     //--- 2026-09-29 19:28: the same build printed `tracktone=-16924895` while this
     //--- file's arithmetic for `StrapBodyTone(2,96,314)` is 2892316 = RGB(28,34,44),
     //--- and the compiler's own include trail named this repo's DrawStrip.mqh. So one
-    //--- of the three inputs is not what the source says — the stops, the ramp, or the
-    //--- plate fill — and these five numbers name WHICH one. `rampAt159` is 2892316
+    //--- of the three inputs is not what the source says â€” the stops, the ramp, or the
+    //--- plate fill â€” and these five numbers name WHICH one. `rampAt159` is 2892316
     //--- when the ramp is the cards' own; `cardTop/panel/foot` are 1971742/2432023/
     //--- 1906194 when the stops are BIO_CLR_CARD_TOP/PANEL/FOOT.
     int probeMid  = (int)BioCardTone(0.1592);
@@ -1710,7 +1744,7 @@ int OnInitHandler() {
 #else
     //--- the probe numbers stay: they are READ OUT OF THE COMPILED FUNCTIONS at the
     //--- arguments the tab track itself asks for, so a compile that shipped stale
-    //--- strip code under a fresh stamp still shows it here —
+    //--- strip code under a fresh stamp still shows it here â€”
     //--- StrapBodyTone(2,96,314)=2892316 = RGB(28,34,44), plateFill=2432023, and
     //--- the five stop/ramp values name WHICH input drifted.
     _LOG_GATE_D Print("[BUILD] TH3 src=", TH3_BUILD_TAG, " files=", TH3_SRC_FILES, " FULL compiled=",
@@ -1720,13 +1754,13 @@ int OnInitHandler() {
           " rampAt159=", probeMid, " cardTop=", probeTop, " panel=", probePan,
           " foot=", probeFoot, " card=", probeCard,
           " tr=", probeTR, " ex=", probeEX, " cd=", probeCD);
-    //--- P-BUILD-09 (2026-09-29) — THE RAMP, SAMPLED. Measured with the stamp above:
+    //--- P-BUILD-09 (2026-09-29) â€” THE RAMP, SAMPLED. Measured with the stamp above:
     //--- `rampAt159=2138660689` = 0x7F795F51 and `tracktone=-16924895` = 0xFEFDBF21
     //--- both carry a NON-ZERO alpha byte, which `return (color)(r | (g << 8) |
     //--- (bl << 16))` cannot produce from three byte-sized channels (ConstantsAndEnums
     //--- 1141). The stops themselves are correct in the same run (cardTop=3089438 =
     //--- C'30,36,47', panel=2432023 = C'23,28,37', foot=1906194 = C'18,22,29'), so the
-    //--- defect is in the ramp's own arithmetic — and a value nobody measured cannot
+    //--- defect is in the ramp's own arithmetic â€” and a value nobody measured cannot
     //--- be fixed. These seven numbers are that measurement: four points ON the stops
     //--- must come back as the stop itself (t=0 -> cardTop, t=0.52 -> panel,
     //--- t=1 -> foot) and `mid100` must read 52 (BIO_CARD_MID_T x 100).
@@ -1752,8 +1786,8 @@ int OnInitHandler() {
     // instance's "this name is absent" facts are not trustworthy yet.
     CacheAbsentResetAll();
     HRayOnInit(); PathOnInit();   // P-HR-06 / P-UI-136: adopt the chart's drawings into the registry (idempotent)
-    //--- P-DRAW-136: the same adopt pass for the TAG channel — a fibo an older build
-    //--- wrote `[CL…] [OP…]` onto still wears them on its description, where the
+    //--- P-DRAW-136: the same adopt pass for the TAG channel â€” a fibo an older build
+    //--- wrote `[CLâ€¦] [OPâ€¦]` onto still wears them on its description, where the
     //--- terminal paints them along the diagonal. One walk per attach, both entries.
     string healedTags = DrawTagHealAll();
     if(healedTags != "")   // the witness is the FLUSHED file, never Print (P-LOG-3)
@@ -1809,11 +1843,11 @@ int OnInitHandler() {
     }
 
     //+------------------------------------------------------------------+
-    //| P-UI-119 (2026-09-25) — THE LEVEL AND ZONE FAMILIES START OFF,    |
-    //| ONCE PER CHART (user order «سطوح هم پیش فرض خاموش باشه»).           |
+    //| P-UI-119 (2026-09-25) â€” THE LEVEL AND ZONE FAMILIES START OFF,    |
+    //| ONCE PER CHART (user order Â«Ø³Ø·ÙˆØ­ Ù‡Ù… Ù¾ÛŒØ´ ÙØ±Ø¶ Ø®Ø§Ù…ÙˆØ´ Ø¨Ø§Ø´Ù‡Â»).           |
     //|                                                                  |
     //| The INPUTS default every one of them off now, but the states     |
-    //| restored just above are PER CHART — so a chart that ever had a   |
+    //| restored just above are PER CHART â€” so a chart that ever had a   |
     //| family on keeps it on for ever, and the new default would never  |
     //| be visible to anyone who has used the chart before. A default is |
     //| only real when it is applied to what is ALREADY stored, so this  |
@@ -1821,11 +1855,11 @@ int OnInitHandler() {
     //| above uses) and then never again: from the next attach on the    |
     //| saved state is the user's own again.                             |
     //|                                                                  |
-    //| What it covers — the level/zone families the loader above reads   |
+    //| What it covers â€” the level/zone families the loader above reads   |
     //| KEYS for: the trigger ladder, the hand-drawn level LINES           |
     //| (`inpShowLines`' own label), the TH labels and the mid-zone band  |
     //| (whose key spelling belongs to RuntimeSettings, so the asking is   |
-    //| delegated — one owner per key). The ATR/trade LABEL blocks are    |
+    //| delegated â€” one owner per key). The ATR/trade LABEL blocks are    |
     //| not levels and are left exactly as the user set them.             |
     //+------------------------------------------------------------------+
     string levelsOffStamp = "Biotak_LevelsOffDefault_" + chartIdStr;
@@ -1873,7 +1907,7 @@ int OnInitHandler() {
     // DRAW, not a grab" and P-DRAW-01's `DrawStyleApplyOnCreate`) had therefore
     // never run in any build: `s_drawNotGrab`'s only writer is unreachable without
     // it. The branch's own cost is one prefix test per foreign create, which is
-    // exactly what the flag limits it to — our own objects never reach it.
+    // exactly what the flag limits it to â€” our own objects never reach it.
     ChartSetInteger(0, CHART_EVENT_OBJECT_CREATE, true);
     ChartSetInteger(0, CHART_SHOW_GRID, false);
     // 250 ms cadence (not 1 s): hold-to-open polling + hint pumps stay
@@ -1966,7 +2000,7 @@ int OnInitHandler() {
 
     // Validate custom price input
     double validatedCustomPrice = inpCustomTHStartPrice;
-    // P-UI-57: a non-finite input price is not "negative" and not "too large" —
+    // P-UI-57: a non-finite input price is not "negative" and not "too large" â€”
     // every comparison against NaN is false, so it would sail through both checks
     // below and become the anchor of the whole level family.
     if(!MathIsValidNumber(validatedCustomPrice)) {
@@ -2010,6 +2044,7 @@ int OnInitHandler() {
     } else {
         g_customTHStartPrice = 0.0;
         g_thStartPointType = inpTHStartPointType;
+        g_startPointOverride = -1;   // no panel override yet; dialog seed rules
         g_customPriceKeyboardOverride = false;
         CustomPriceForgetPlacement();
         DEBUG_PRINT("OnInit: Using default mode (no custom price)");
@@ -2035,7 +2070,7 @@ int OnInitHandler() {
     pInitTick = GetTickCount();
 
     // Restore timeframe lock state (chart key, else the symbol twin: chart ids are
-    // per-session, so a restart restores the symbol's lock — P-UI-142).
+    // per-session, so a restart restores the symbol's lock â€” P-UI-142).
     string lockFlagName = "Biotak_LockTF_" + chartIdStr;
     if(GlobalVariableCheck(lockFlagName)) {
         g_timeframeLocked = (bool)GlobalVariableGet(lockFlagName);
@@ -2058,7 +2093,7 @@ int OnInitHandler() {
             g_lockedPeriod = CompatMinutes((int)GlobalVariableGet(lockPeriodSym));
     }
 
-    // VIEWLOCK-OFF: view-lock restore retired —
+    // VIEWLOCK-OFF: view-lock restore retired â€”
     //string viewFlagName = "Biotak_ViewLock_" + chartIdStr;
     //if(GlobalVariableCheck(viewFlagName)) {
     //    g_viewLockEnabled = (GlobalVariableGet(viewFlagName) > 0.5);
@@ -2073,9 +2108,9 @@ int OnInitHandler() {
     //    else { ViewLockCapture(); ViewAnchorLineEnsure(); }   // fresh attach: anchor = current view
     //}
 
-    // STEPOVERRIDE-OFF: one-time migration — the retired override key becomes
+    // STEPOVERRIDE-OFF: one-time migration â€” the retired override key becomes
     // the single base mode. (If the chart ALSO has an OV_ SM panel value, that
-    // loads later in RuntimeSettingsLoadOverrides and wins — it is the newer
+    // loads later in RuntimeSettingsLoadOverrides and wins â€” it is the newer
     // explicit choice.) The key is deleted and never read again.
     string stepModeGvarName = "Biotak_StepMode_" + chartIdStr;
     if(GlobalVariableCheck(stepModeGvarName)) {
@@ -2178,14 +2213,14 @@ int OnInitHandler() {
     }
 
     g_pInitMsAtr = GetTickCount() - pInitTick;   // P-PERF-10 (ATR cache init + warmup)
-    // P-PERF-110: the tail is the ONE chunk ind= did not name — today's switch
+    // P-PERF-110: the tail is the ONE chunk ind= did not name â€” today's switch
     // log showed ind=1344 while settings/hist/base/atr summed to ~110. From
     // here to the return, THIS timer owns the truth: the TH3 banner, the leg and
     // pattern restores, the TF-lock restores, and the draw-ink memo walk.
     pInitTick = GetTickCount();
 
     // P-PERF-102 (2026-10-16): the whole 10-line banner is DEBUG. It printed on
-    // every attach and the user runs this for trading — the console wanted quiet.
+    // every attach and the user runs this for trading â€” the console wanted quiet.
     // The gate lives at the CALL SITE because BuildConfig.mqh (where the printer
     // lives) is included before Logger.mqh, so the gate macro does not exist there.
     _LOG_GATE_D PrintBuildInfo();
@@ -2201,7 +2236,7 @@ int OnInitHandler() {
     // before frame one - so this diverges only on the MT5 relaunch path.
     // P-MT5-LEGPREVIEW (2026-10-24): the leg's state starts from nothing on EVERY
     // attach. The preview object is not namespaced, so an instance that died
-    // mid-draw (a crash, a terminal close) leaves `LM_prev_Line` on the chart — and
+    // mid-draw (a crash, a terminal close) leaves `LM_prev_Line` on the chart â€” and
     // the old session's latches must not be inherited by a fresh run. This runs
     // HERE, not in the deferred tail: a preview cleanup 250 ms after the switch is
     // a frame the user can see.
@@ -2229,7 +2264,7 @@ int OnInitHandler() {
     FactorModeSanityCheck();
     #endif
 
-    // P-PERF-106 (2026-10-16) — THE TWO CROSS-RELOAD RESOLUTIONS MOVED TO THE
+    // P-PERF-106 (2026-10-16) â€” THE TWO CROSS-RELOAD RESOLUTIONS MOVED TO THE
     // ENTRIES, AFTER THE OV_ OVERRIDES LOAD.
     //
     // Here they read the 144 seed: `inpMaxLevels` is `g_maxLevels`
@@ -2241,7 +2276,7 @@ int OnInitHandler() {
     // the whole-chart walk above. Both entries call them LAST now, where
     // every fingerprint input is genuinely final (P-PERF-106).
 
-    // P-DRAW-01/02 (2026-09-22): the drawing toolbar's own two tables — the
+    // P-DRAW-01/02 (2026-09-22): the drawing toolbar's own two tables â€” the
     // per-kind style memory and the preset slots (the built-in suggestions the
     // user overwrites). Seeded once per instance, before any drawing can exist.
     DrawStyleInit();
@@ -2338,7 +2373,7 @@ void CleanupCustomPriceObjects(bool resetGlobalVars = false, bool forceDelete = 
         CustomPriceForgetPlacement();
         GlobalVariableDel(CustomPriceLegacyGVName());
         GlobalVariableDel(CustomPriceLegacyOverrideGVName());
-        // P-UI-98: the step override is the placement's property — the ladder it
+        // P-UI-98: the step override is the placement's property â€” the ladder it
         // re-scaled was anchored on that placement, so both leave together.
         StepOverrideFactorReset();
         // P-UI-98d: the markers and the armed/set state are the placement's too.
@@ -2348,13 +2383,13 @@ void CleanupCustomPriceObjects(bool resetGlobalVars = false, bool forceDelete = 
         CacheRemoveObject(S1MarkName(1));
         ObjectDelete(0, S1MarkName(-1));
         CacheRemoveObject(S1MarkName(-1));
-        // P-UI-98d v2: the ride channel re-projects from these stashes — a stale
+        // P-UI-98d v2: the ride channel re-projects from these stashes â€” a stale
         // price would resurrect a red handle over a mode that owns no ladder.
         g_s1MarkAbovePrice = 0.0;
         g_s1MarkBelowPrice = 0.0;
         g_cpLineArmed = true;
         g_s1LinesArmed = true;
-        // P-UI-98g: the reveal latch is the placement's too — the next placement
+        // P-UI-98g: the reveal latch is the placement's too â€” the next placement
         // is born armed-but-hidden, and nothing of this one may leak into it.
         g_cpHandleShown = false;
         g_s1HandleShown = false;
@@ -2364,6 +2399,7 @@ void CleanupCustomPriceObjects(bool resetGlobalVars = false, bool forceDelete = 
         g_cpClickArmed = false;  g_cpClickY = 0;
         g_customTHStartPrice = 0.0;
         g_thStartPointType = inpTHStartPointType;
+        g_startPointOverride = -1;
         g_customPriceKeyboardOverride = false; // Reset keyboard override flag
     }
 }
@@ -2385,6 +2421,7 @@ void DeactivateCustomPriceMode(const string src)
     // redundant flag write that used to sit here named the symbol-scoped key.
     CleanupCustomPriceObjects(true, true);   // line + placement keys + start point + flag
     g_thStartPointType = inpTHStartPointType;
+    g_startPointOverride = -1;
     g_customPriceKeyboardOverride = false;
     g_forceClearOnNextDraw = true;
     g_redrawTHLevelsNeeded = true;
@@ -2466,7 +2503,7 @@ void OnDeinitHandler(const int reason) {
     ResetHideAllState();
     BumpTfEpoch();
 #ifndef BUILD_LITE
-    TH3PivotMarkersClear();     // P-TH3-P6: our chart namespace leaves with us (UI half — P-BUILD-01)
+    TH3PivotMarkersClear();     // P-TH3-P6: our chart namespace leaves with us (UI half â€” P-BUILD-01)
 #endif
     BaseKnotOnDeinit(reason);   // P-BK-02: never leave scroll locked / ghost preview behind
     HRayOnDeinit(reason); PathOnDeinit(reason);   // P-HR-01 / P-UI-136: never leave a stuck arm behind
@@ -2512,7 +2549,7 @@ void OnDeinitHandler(const int reason) {
     ObjectDelete(0, g_cpMarkerName);
     ObjectDelete(0, S1MarkName(1));
     ObjectDelete(0, S1MarkName(-1));
-    ObjectDelete(0, g_viewAnchorLineName);   // VIEWLOCK-OFF: purge only — the lock itself is retired
+    ObjectDelete(0, g_viewAnchorLineName);   // VIEWLOCK-OFF: purge only â€” the lock itself is retired
     p49names = GetTickCount() - p49t; p49t = GetTickCount();
 
     if(reason == REASON_REMOVE)
@@ -2557,7 +2594,7 @@ void OnDeinitHandler(const int reason) {
         // M30 leftovers from old charts anyway.
         string tfLabels[] = {"M1", "M5", "M15", "H1", "H4", "D1", "W1", "MN1"};
 
-        // Delete ATR labels (P-UI-21: suppress window — every delete below
+        // Delete ATR labels (P-UI-21: suppress window â€” every delete below
         // touches inpObjectPrefix* names; unsuppressed each fires
         // CHARTEVENT_OBJECT_DELETE -> CacheRemoveObject + a forced redraw
         // flag. DeleteAllIndicatorObjects(false) at the end of this branch
@@ -2569,7 +2606,7 @@ void OnDeinitHandler(const int reason) {
             ObjectDelete(0, uniquePrefix + "ATR_Steps_" + tfLabels[i]);
             ObjectDelete(0, uniquePrefix + "ATR_Targets_" + tfLabels[i]);
         }
-        // P-UI-21: these carry no TF suffix — inside the loop above the same
+        // P-UI-21: these carry no TF suffix â€” inside the loop above the same
         // objects were deleted 8x. Hoisted: delete once.
         ObjectDelete(0, uniquePrefix + "ATR_Trade_Current");
         ObjectDelete(0, uniquePrefix + "ATR_Trade_Current_Targets");
@@ -2629,7 +2666,7 @@ void OnDeinitHandler(const int reason) {
 #endif
         DEBUG_PRINT("OnDeinit (REASON_PARAMETERS) - applying settings (hotkey toggles preserved)");
         DeleteAllIndicatorObjects(false);
-        // P-PERF-38d: same reason as REASON_REMOVE — this branch deletes the
+        // P-PERF-38d: same reason as REASON_REMOVE â€” this branch deletes the
         // whole family, so adoption would be a lie.
         ClearTopologyAdoptionStamp();
     }
@@ -2653,7 +2690,7 @@ void OnDeinitHandler(const int reason) {
         // this function runs, and REASON_REMOVE still wipes everything deeply.
         //
         // P-PERF-38d: and the NEXT instance is told, with one fingerprint, that
-        // the chart is already drawn by a compatible scheme — without that the
+        // the chart is already drawn by a compatible scheme â€” without that the
         // fresh instance's first pass sees an empty stored signature, takes the
         // topology-changed branch, and wipes the family it just kept.
         SaveTopologyAdoptionStamp();
@@ -2841,7 +2878,7 @@ bool CalculateCommonStepData(const double dailyClosePrice, SCommonStepData &data
 {
     // P-UI-57: NaN/Inf are rejected, zero and negative keep their old meaning (some
     // modes derive their step from somewhere else, so "not positive" must not become
-    // "refuse to draw"). `MathIsValidNumber` is the ONLY test that can see NaN —
+    // "refuse to draw"). `MathIsValidNumber` is the ONLY test that can see NaN â€”
     // every `<= 0` guard in this file is blind to it, which is how a poisoned base
     // price used to become a chart full of NaN levels.
     if(!MathIsValidNumber(dailyClosePrice)) {
@@ -2905,7 +2942,7 @@ bool CalculateCommonStepData(const double dailyClosePrice, SCommonStepData &data
     // P-UI-57: the four step numbers are what every level price this frame derives
     // from, so they are validated ONCE here, at their owner, instead of at each
     // consumer (there are dozens and every one of them assumed a finite input).
-    // Rejection is limited to what arithmetic cannot reason about — zero and
+    // Rejection is limited to what arithmetic cannot reason about â€” zero and
     // negative keep the behaviour they always had (some modes derive their step from
     // elsewhere, and Factor must not stop drawing because TH came out small).
     if(!MathIsValidNumber(data.thValue) || !MathIsValidNumber(data.structureValue) ||
@@ -2990,7 +3027,7 @@ void DrawLevelsBasedOnMode(const string objectPrefix, const double dailyClosePri
     if(def.success) {
         // P-UI-98: THE CUSTOM-PRICE STEP OVERRIDE. The natural first step is
         // noted F-free straight off the factory's own sizes (the drag math's
-        // denominator — no second copy of the per-mode first-step logic), then
+        // denominator â€” no second copy of the per-mode first-step logic), then
         // ONE factor multiplies every step this mode carries: the SS/LS pair
         // keeps its 1.5:2.0 ratio, the Factor harmonic pair its ratio, and the
         // ladder on another timeframe is the same factor over THAT TF's natural
@@ -3028,7 +3065,7 @@ void DrawLevelsBasedOnMode(const string objectPrefix, const double dailyClosePri
 // Use PrintBasePriceHistory() from BasePriceManager instead
 
 //==============================================================================
-// P-PERF-29 — ONE OWNER FOR THE LINE-VISIBILITY SWITCH
+// P-PERF-29 â€” ONE OWNER FOR THE LINE-VISIBILITY SWITCH
 //
 // `g_linesVisible` was mutated in four places and only ONE of them wrote the
 // object mask: the L hotkey called SetAllLineObjectsVisibility, and the two
@@ -3038,7 +3075,7 @@ void DrawLevelsBasedOnMode(const string objectPrefix, const double dailyClosePri
 // That was invisible while every frame re-asserted the whole level family, but
 // P-PERF-25 made the render's SKIP provable: it runs only when
 // `frameCore == s_lastFrameCore && frameSig != s_lastFrameSig`, i.e. when the
-// mask term is provably the only difference — and then it does not render,
+// mask term is provably the only difference â€” and then it does not render,
 // because the mask owner is supposed to have already written it. With the mask
 // never written, nothing changed, and the lines stayed put until a timeframe
 // switch deleted and rebuilt the whole chart. That is the reported symptom:
@@ -3058,7 +3095,7 @@ void SetLinesVisible(const bool visible, const bool persist)
     // P-UI-98n: the three handset circles follow the key SYNCHRONOUSLY. They
     // are screen objects (OBJ_BITMAP_LABEL): a TIMEFRAMES mask does not hide
     // them, so the walk above moves no circle - and leaving them to the next
-    // render/mousemove was the lag («دیر پنهان میشن»). The ride re-projects
+    // render/mousemove was the lag (Â«Ø¯ÛŒØ± Ù¾Ù†Ù‡Ø§Ù† Ù…ÛŒØ´Ù†Â»). The ride re-projects
     // from the stash with every term (armed, reveal latch, mode, hide-all and
     // this very switch), guarded: a keypress costs reads plus at most three
     // writes, never a rebuild. It syncs the green dot first, so this one call
@@ -3067,15 +3104,15 @@ void SetLinesVisible(const bool visible, const bool persist)
 }
 
 //==============================================================================
-// P-PERF-30 — A USER EDIT IS NOT VETOED BY THE GEOMETRY SIGNATURE
+// P-PERF-30 â€” A USER EDIT IS NOT VETOED BY THE GEOMETRY SIGNATURE
 //
-// frameSig answers "did anything I DERIVE geometry from change?" — that is the
+// frameSig answers "did anything I DERIVE geometry from change?" â€” that is the
 // right question for skipping the re-derivation, and it is why a steady frame
 // costs nothing. But it was also being used to veto the PAINT, and the paint
 // reads live globals that frameSig does not enumerate (structure switches,
 // line style/width/transparency, mid-zone border, trigger transparency, the
 // midpoint line, custom-price look ...). Any one of them omitted from the
-// signature became a control that does nothing until a timeframe switch —
+// signature became a control that does nothing until a timeframe switch â€”
 // the same defect class as the line mask above, and the same user report.
 //
 // So the two questions are separated: applyRefreshFlags answers "the user asked
@@ -3086,14 +3123,14 @@ void SetLinesVisible(const bool visible, const bool persist)
 static bool g_renderAllNeeded = false;
 
 //==============================================================================
-// P-PERF-34 — the EVENT path SCHEDULES the frame, it never runs it. The whole
+// P-PERF-34 â€” the EVENT path SCHEDULES the frame, it never runs it. The whole
 // frame body used to run inline in OnChartEvent (live log: `[PERF] click
-// breakdown: button=0ms panel=0ms apply=531ms` — all 531 ms is the refresh), and a
+// breakdown: button=0ms panel=0ms apply=531ms` â€” all 531 ms is the refresh), and a
 // block that long inside the event handler IS the freeze the user feels. The
 // raised flags stay raised, the heavy frame is marked OWED and the frame loop runs
 // it (next tick, or the 250 ms timer). The LIVE DRAG is deliberately exempt:
 // deferring it would trade a freeze for a lag.
-// P-PERF-35 — co-operative multitasking is MQL4's only thread substitute (one OS
+// P-PERF-35 â€” co-operative multitasking is MQL4's only thread substitute (one OS
 // thread, no `async`; a DLL or the MQL5-only OpenCL pool are the escapes), so
 // several jobs advance under a millisecond budget and one that does not finish is
 // simply still owed. Single-flight: an already-owed job is never owed twice.
@@ -3102,16 +3139,16 @@ static bool g_renderAllNeeded = false;
 #define BUILD_STAGE_GATE_MS 60   // P-PERF-34b: spacing between staged rebuild frames
 #define COOP_WAIT_WARN_MS   500   // P-PERF: a job that waited this long is named even if it ran fast
 
-// P-PERF-108 (2026-10-16) — HOW LONG AN ADOPTED FAMILY MAY HOLD THE PAINT WHILE
+// P-PERF-108 (2026-10-16) â€” HOW LONG AN ADOPTED FAMILY MAY HOLD THE PAINT WHILE
 // HISTORY IS STILL SYNTHETIC. `!g_initialized` means RedrawAllObjects is
-// standing in a ±1% band around the base price (its own fallback) and any
+// standing in a Â±1% band around the base price (its own fallback) and any
 // ladder built from it is a fraction of the real one. On a handoff the chart
 // already carries the previous instance's family (g_adoptPreviousTopology),
-// which is a REAL ladder — so the paint waits for real history instead of
+// which is a REAL ladder â€” so the paint waits for real history instead of
 // overwriting it with the synthetic rungs and swapping again a frame later.
 // The pump owes a frame every 250 ms while `!g_initialized`, so the normal
 // wait is one or two frames; the bound exists only for a symbol whose history
-// genuinely never lands — after it, the synthetic ladder paints (as it always
+// genuinely never lands â€” after it, the synthetic ladder paints (as it always
 // did) and the cleanup/sweep gates keep it from deleting anything.
 const uint P_HISTORY_HOLD_MAX_MS = 2000;
 
@@ -3199,7 +3236,7 @@ void RedrawAllObjects(bool force_redraw=false)
     if(force_redraw) {
         if(s_lastForcedRedrawMs != 0 && nowMs - s_lastForcedRedrawMs < 20)
         {
-            // P-KEY-01 (2026-09-30) — A DROPPED TOGGLE STILL OWES ITS PAINT, IN THIS EVENT.
+            // P-KEY-01 (2026-09-30) â€” A DROPPED TOGGLE STILL OWES ITS PAINT, IN THIS EVENT.
             //
             // This guard exists to coalesce a BURST of forced calls (a slider drag, a
             // held key), and it is right about the WORK: the caller raised its flags
@@ -3207,7 +3244,7 @@ void RedrawAllObjects(bool force_redraw=false)
             // return skipped the deferral below as well, so no frame was owed and the
             // picture waited for the next tick or the 250 ms timer. On a quiet chart
             // that is a press that appears to do nothing until something else moves:
-            // «سطوح تریگر دیر خاموش و روشن میشه».
+            // Â«Ø³Ø·ÙˆØ­ ØªØ±ÛŒÚ¯Ø± Ø¯ÛŒØ± Ø®Ø§Ù…ÙˆØ´ Ùˆ Ø±ÙˆØ´Ù† Ù…ÛŒØ´Ù‡Â».
             //
             // The levels flag is the ONE that is both raised by every toggle that can
             // land here AND a term of `hasPendingWork` further down - so the pump at
@@ -3239,8 +3276,8 @@ void RedrawAllObjects(bool force_redraw=false)
     // already names - a drag needs the levels to follow the line, and trading a
     // freeze for a lag is not a fix. The step-1 handle's own carry made it a
     // second drag: deferring its frames is what reads as "the other levels do
-    // not move with my hand" («مثل خط کاستوم پرایس ... بقیه سطوح هم جابجا بشن در
-    // لحظه»).
+    // not move with my hand" (Â«Ù…Ø«Ù„ Ø®Ø· Ú©Ø§Ø³ØªÙˆÙ… Ù¾Ø±Ø§ÛŒØ³ ... Ø¨Ù‚ÛŒÙ‡ Ø³Ø·ÙˆØ­ Ù‡Ù… Ø¬Ø§Ø¨Ø¬Ø§ Ø¨Ø´Ù† Ø¯Ø±
+    // Ù„Ø­Ø¸Ù‡Â»).
     if(force_redraw && g_inChartEvent && !g_customPriceLineDragging && !g_s1DragLive)
     {
         ScheduleHeavyFrame("chart-event");
@@ -3275,7 +3312,7 @@ void RedrawAllObjects(bool force_redraw=false)
     // P-PERF-03: the 30-minute base-price boundary is an EDGE, not a whole
     // minute. "server minute == 0 or 30" was TRUE for 120 of every 1800
     // seconds, so for two minutes out of every half hour this function ran
-    // its whole redraw pass at the 500 ms gate (2 Hz) — and the live MT4 log
+    // its whole redraw pass at the 500 ms gate (2 Hz) â€” and the live MT4 log
     // shows exactly that: every CPU-warning burst sits on a :00/:30 minute
     // (62 ms per pass on this machine, ~15 s of CPU per boundary per chart).
     // Only the FIRST frame of a block can need the boundary work, so remember
@@ -3291,7 +3328,7 @@ void RedrawAllObjects(bool force_redraw=false)
     // frame that carries the block's base-price work.
     bool boundaryCandidate = (onBoundaryMinute && boundaryBlock != s_lastBoundaryBlock);
     bool basePriceBoundary = boundaryCandidate;
-    // P-PERF-06: a staging frame is pending work by definition — the next
+    // P-PERF-06: a staging frame is pending work by definition â€” the next
     // family must land even when no flag says so.
     bool hasPendingWork = (force_redraw || g_labelsRelayoutNeeded || g_redrawTHLevelsNeeded || historicalRefreshDue || basePriceBoundary || g_buildStage != 0 || g_heavyFramePending);
     
@@ -3317,7 +3354,7 @@ void RedrawAllObjects(bool force_redraw=false)
     }
 
     // Past every gate: this frame WILL do the block's work, so mark the block
-    // handled — one pass per 30-minute block instead of ~240.
+    // handled â€” one pass per 30-minute block instead of ~240.
     if(boundaryCandidate) s_lastBoundaryBlock = boundaryBlock;
 
     int s_cachedDigits = GetCachedDigits();
@@ -3384,14 +3421,14 @@ void RedrawAllObjects(bool force_redraw=false)
     // after attach (and after a timeframe switch, which re-inits the
     // indicator). Before this gate the frame painted anyway: shift 0 went up,
     // a frame later the seed landed, g_redrawTHLevelsNeeded was raised, and
-    // the user watched the levels appear, get deleted, and be rebuilt — every
-    // single attach («سطوح یکبار رسم میشه و بعد حذف میشه بعد فراکتال جامپ
-    // اعمال میشه؛ از همون اول همون سطوح‌ها رسم بشه»).
+    // the user watched the levels appear, get deleted, and be rebuilt â€” every
+    // single attach (Â«Ø³Ø·ÙˆØ­ ÛŒÚ©Ø¨Ø§Ø± Ø±Ø³Ù… Ù…ÛŒØ´Ù‡ Ùˆ Ø¨Ø¹Ø¯ Ø­Ø°Ù Ù…ÛŒØ´Ù‡ Ø¨Ø¹Ø¯ ÙØ±Ø§Ú©ØªØ§Ù„ Ø¬Ø§Ù…Ù¾
+    // Ø§Ø¹Ù…Ø§Ù„ Ù…ÛŒØ´Ù‡Ø› Ø§Ø² Ù‡Ù…ÙˆÙ† Ø§ÙˆÙ„ Ù‡Ù…ÙˆÙ† Ø³Ø·ÙˆØ­â€ŒÙ‡Ø§ Ø±Ø³Ù… Ø¨Ø´Ù‡Â»).
     //
     // Now the unseeded frame returns BEFORE any drawing. The 250 ms timer and
     // the tick pump re-enter this function, UpdateATRScalingFactor retries on
     // every entry (its 5 s resample gate is already skipped while
-    // !g_scalingInitialized — AdaptiveScaling.mqh), and the first paint lands
+    // !g_scalingInitialized â€” AdaptiveScaling.mqh), and the first paint lands
     // with g_fractalShift resolved. Nothing is deleted because nothing was
     // ever shown.
     //
@@ -3402,7 +3439,7 @@ void RedrawAllObjects(bool force_redraw=false)
     static uint s_seedWaitStartMs = 0;
     bool seedWait = (inpAdaptiveMode != ADAPTIVE_FIXED && !inpTHVolNorm && !g_scalingInitialized);
     if(seedWait && s_seedWaitStartMs == 0) s_seedWaitStartMs = nowMs;
-    // P-PERF-109 (2026-10-17) — THE SEED HOLDS THE WIPE, NOT THE ADOPTED PAINT.
+    // P-PERF-109 (2026-10-17) â€” THE SEED HOLDS THE WIPE, NOT THE ADOPTED PAINT.
     //
     // P-MT5-SEED-01's blank-first-paint was written when a TF switch still
     // WIPED the family: painting unseeded meant "draw, delete, draw again".
@@ -3413,15 +3450,15 @@ void RedrawAllObjects(bool force_redraw=false)
     // of the seeded frame the unseeded frame did not build).
     //
     // On an ADOPTED chart the hold had become the defect it was built to kill:
-    // the family stands on the chart, and the report is «تایم که عوض میکنیم
-    // دیگه دیده نمیشه» — an EMPTY future frame reads as missing levels on some
+    // the family stands on the chart, and the report is Â«ØªØ§ÛŒÙ… Ú©Ù‡ Ø¹ÙˆØ¶ Ù…ÛŒÚ©Ù†ÛŒÙ…
+    // Ø¯ÛŒÚ¯Ù‡ Ø¯ÛŒØ¯Ù‡ Ù†Ù…ÛŒØ´Ù‡Â» â€” an EMPTY future frame reads as missing levels on some
     // TFs (the ATR handle is served slower the farther the TF is from the
-    // chart's warm ones — the live log's held=1047..1141 ms on MN1). So the
+    // chart's warm ones â€” the live log's held=1047..1141 ms on MN1). So the
     // gate now applies in exactly the states where the seed still matters:
     //   * a fresh layout (no adoption, a wipe pending, a staged rebuild in
-    //     flight) — the drawn-from-zero pass waits for the shift, as asked
-    //     («از همون اول همون سطوح رسم بشه»);
-    //   * an ADOPTED chart — the standing ladder is correct NAMES waiting for
+    //     flight) â€” the drawn-from-zero pass waits for the shift, as asked
+    //     (Â«Ø§Ø² Ù‡Ù…ÙˆÙ† Ø§ÙˆÙ„ Ù‡Ù…ÙˆÙ† Ø³Ø·ÙˆØ­ Ø±Ø³Ù… Ø¨Ø´Ù‡Â»);
+    //   * an ADOPTED chart â€” the standing ladder is correct NAMES waiting for
     //     their real price; paint it NOW at the current factor and let the
     //     seeded frame re-price it in place (frameCore already carries the
     //     scaling factor, so the seed arrives as a silent render).
@@ -3438,7 +3475,7 @@ void RedrawAllObjects(bool force_redraw=false)
         g_redrawTHLevelsNeeded = true;
     }
     // PERF: Use tracked bool instead of ObjectFind MT5 syscall (~0.5ms saved per frame)
-    // P-PERF-06: staging frames never skip — each one owns a family.
+    // P-PERF-06: staging frames never skip â€” each one owns a family.
     bool canSkipByState = (!force_redraw && !g_labelsRelayoutNeeded && !basePriceChanged && !g_redrawTHLevelsNeeded && g_initialized && g_buildStage == 0 && !g_heavyFramePending);
     if(canSkipByState) {
         // Existing second-level gate (may be zero by config)
@@ -3481,7 +3518,7 @@ void RedrawAllObjects(bool force_redraw=false)
             _LOG_GATE_D Print("[W][GEN] RedrawAllObjects: UpdateHistoricalValues failed, retrying later...");
             // Keep g_initialized = false to trigger retry next frame
             if(!g_initialized && thBasePrice > 0) {
-                // P-PERF-108a — SYNTHETIC WITNESS: the ±1% stand-in is the one
+                // P-PERF-108a â€” SYNTHETIC WITNESS: the Â±1% stand-in is the one
                 // input that can paint a fraction ladder; if the blink ever
                 // comes back, this line says whether it was built from here.
                 // Rate-limited (2 s) like the wipe witness.
@@ -3504,7 +3541,7 @@ void RedrawAllObjects(bool force_redraw=false)
             g_redrawTHLevelsNeeded = true;
 #ifdef BIOTAK_RENDER_ENGINE
             // MT5-ONLY (async history): an attach can spend its staged wipe on the
-            // synthetic ±1% band while MetaTrader is still loading bars. Restart
+            // synthetic Â±1% band while MetaTrader is still loading bars. Restart
             // the rebuild the moment real history lands, so lines AND zones are
             // re-decided from it; without this restart the BLOCK rung can consume
             // the redraw flag (it draws only labels) and the chart keeps the
@@ -3518,7 +3555,7 @@ void RedrawAllObjects(bool force_redraw=false)
         // Just trigger a redraw, values are already updated!
         // P-PERF-54: NO label wipe for a range extension. g_calculatedOnce=false
         // forced needLabels, i.e. ClearAllLabels + a full label rebuild (countdown
-        // included) on every tick that printed a new extreme — the per-tick label
+        // included) on every tick that printed a new extreme â€” the per-tick label
         // flash on trending symbols. No label path reads g_highestHigh/Low, so the
         // wipe rebuilt identical pixels; the levels redraw above still runs.
         g_redrawTHLevelsNeeded = true;
@@ -3549,7 +3586,7 @@ void RedrawAllObjects(bool force_redraw=false)
     g_p3MsLevels = GetTickCount() - g_p3MsLastTick;
     g_p3MsLastTick = GetTickCount();
 
-    // P-PERF-06: the ATR/TH/trade labels are stage 4 (BUILD_STAGE_BLOCK) —
+    // P-PERF-06: the ATR/TH/trade labels are stage 4 (BUILD_STAGE_BLOCK) â€”
     // earlier staging frames defer them; the flag stays armed meanwhile.
     bool needLabels = ((!g_calculatedOnce) || g_labelsRelayoutNeeded) && (g_buildStage == 0 || g_buildStage == BUILD_STAGE_BLOCK);
     if(needLabels)
@@ -3562,31 +3599,31 @@ void RedrawAllObjects(bool force_redraw=false)
         // CRITICAL: Reset stacking offsets and clear old labels for clean layout
         g_currentLabelYOffset = 0;  // Reset top label stacking offset
         g_currentLabelYOffsetBottom = 0;  // Reset bottom label stacking offset
-        // ══════════════════════════════════════════════════════════════════
-        // P-PERF-38e (2026-09-29) — THE LABEL FAMILY, MEASURED, AND WHY THE CLEAR
+        // â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•
+        // P-PERF-38e (2026-09-29) â€” THE LABEL FAMILY, MEASURED, AND WHY THE CLEAR
         // BELOW IS **KEPT** (this is the note that stops the next reader from
         // writing the one-line "optimisation" I wrote and reverted in this session).
         //
         // MEASURED on a real timeframe switch (H1 -> M15, 23:56:26.726 `uninit
-        // reason 3` -> .742 `initialized`): the LEVEL family no longer blinks — the
+        // reason 3` -> .742 `initialized`): the LEVEL family no longer blinks â€” the
         // census prints `lines=288 zones=289 ... absent=0` 17 ms later, with no
         // `P-LEVEL-FOREIGN` sweep and no force-clear, because the adoption stamp did
         // its job. The labels are the visible remainder, and their cost is priced in
         // the same log: `[W][PERF] labels relayout: clear=47ms atr=0ms th=0ms
-        // trade=0ms tail=0ms` — 100% of the relayout is this one clear.
+        // trade=0ms tail=0ms` â€” 100% of the relayout is this one clear.
         //
         // So the tempting edit is `if(!g_adoptPreviousTopology) ClearAllLabels(...)`,
         // and it is WRONG, for one reason that has to be written down: this call is a
         // BULK DELETE OF THE WHOLE `LBL_` NAMESPACE, and that namespace is not only
         // the level family's pip labels. The TH columns and the ATR block are
         // PER-TIMEFRAME (their ladder is `GetTimeframeTH()`), so on a switch their
-        // NEW name set is not a superset of the old one — a skipped clear leaves the
+        // NEW name set is not a superset of the old one â€” a skipped clear leaves the
         // previous timeframe's rows on the chart as GHOSTS that no later frame
         // re-decides, which is strictly worse than a blink (Touch rule 4: degrade to
         // the previous look, never to a leftover).
         //
         // The fix is therefore a FEATURE, not a line, and it is the same shape the
-        // ladder already has: ONE produced-list sweep for the label namespace — the
+        // ladder already has: ONE produced-list sweep for the label namespace â€” the
         // pass records every `LBL_` name it wrote, and the sweep deletes exactly the
         // names it did not (the ladder's `SweepForeignLadderObjects` walks its
         // family by the same produced set, so half of that mechanism exists; since
@@ -3634,8 +3671,8 @@ void RedrawAllObjects(bool force_redraw=false)
 
     g_dailyClosePriceForTH = thBasePrice;
 
-    // P-UI-56: ONE resolver for the drawing price (this chart's placement → Input
-    // seed → nothing), shared with OnInitHandler. The three-branch chain that used
+    // P-UI-56: ONE resolver for the drawing price (this chart's placement â†’ Input
+    // seed â†’ nothing), shared with OnInitHandler. The three-branch chain that used
     // to live here read the SYMBOL-scoped keys (two charts of one symbol shared one
     // price, so the ladder of the chart the user was NOT working on moved too) and
     // its Input branch wrote the price key - the value the user had dragged to was
@@ -3696,7 +3733,7 @@ void RedrawAllObjects(bool force_redraw=false)
     string frameSig = "";
     string frameCore = "";
 
-    // P-PERF-06: staging frames always enter — the stage flag (not just
+    // P-PERF-06: staging frames always enter â€” the stage flag (not just
     // g_redrawTHLevelsNeeded) carries liveness between family frames.
     if (inpShowTHLevels && (g_redrawTHLevelsNeeded || g_buildStage != 0))
     {
@@ -3715,7 +3752,7 @@ void RedrawAllObjects(bool force_redraw=false)
         // PERF: Topology signature guard - clear only when structure-defining inputs changed.
         static string s_lastLevelSig = "";
         ENUM_STEP_CALCULATION_MODE modeNow = GetCurrentStepMode();
-        // P-PERF-23: TOPOLOGY ONLY — every term here changes WHICH levels
+        // P-PERF-23: TOPOLOGY ONLY â€” every term here changes WHICH levels
         // exist (or which mode computes them). Anything that only changes how
         // they are painted belongs in levelLookSig / frameSig.
         string levelSig = objectPrefix + "|" +
@@ -3737,7 +3774,7 @@ void RedrawAllObjects(bool force_redraw=false)
 #else
                           "|";
 #endif
-        // P-PERF-23: APPEARANCE — same LEVEL SET, different PICTURE.
+        // P-PERF-23: APPEARANCE â€” same LEVEL SET, different PICTURE.
         //
         // The four terms below used to live in `levelSig`, i.e. in the TOPOLOGY
         // signature, and that is the whole of "toggling my levels deletes and
@@ -3756,19 +3793,19 @@ void RedrawAllObjects(bool force_redraw=false)
                               IntegerToString(inpMidZoneTransparency) + "," +
                               DoubleToString(inpMidZoneHeightPercent, 3);
         // P-PERF-38d: on the very first pass of an instance that ADOPTED the
-        // previous instance's topology, the stored signature is not "unknown" —
+        // previous instance's topology, the stored signature is not "unknown" â€”
         // it is the one the chart was last drawn with (`levelSig` itself, since
         // the fingerprint just proved every name-deciding input is unchanged).
         // Without this the comparison below is trivially true (fresh instance,
         // empty static) and the family is wiped on every timeframe switch.
         if(s_lastLevelSig == "" && g_adoptPreviousTopology) s_lastLevelSig = levelSig;
         bool levelTopologyChanged = (levelSig != s_lastLevelSig);
-        // ══════════════════════════════════════════════════════════════════
-        // P-PERF-108a (2026-10-16) — THE HOLD COMES FIRST: IT HOLDS THE WIPE TOO.
+        // â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•
+        // P-PERF-108a (2026-10-16) â€” THE HOLD COMES FIRST: IT HOLDS THE WIPE TOO.
         //
         // P-PERF-108 held the PAINT, but the wipe had already run: ClearAllLevels
         // sat ABOVE the old hold block, so a held frame still deleted the adopted
-        // family first — the "levels vanish for a moment" half of the blink
+        // family first â€” the "levels vanish for a moment" half of the blink
         // survived the fix. The hold now sits above the wipe and the wipe itself
         // is gated on it: while the hold is up, NOTHING of this frame touches the
         // family, the request survives in g_forceClearOnNextDraw (kept by the
@@ -3778,7 +3815,7 @@ void RedrawAllObjects(bool force_redraw=false)
         // protected the most, not the one frame the protection is skipped on.
         // A fresh attach (no adoption) is untouched: adopt=false engages
         // nothing, so the wipe and the synthetic ladder run as they always did.
-        // ══════════════════════════════════════════════════════════════════
+        // â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•
         static uint s_historyHoldStartMs = 0;
         bool historyHold = false;
         if(g_adoptPreviousTopology && !g_initialized) {
@@ -3790,7 +3827,7 @@ void RedrawAllObjects(bool force_redraw=false)
 
         bool shouldClearLevels = g_forceClearOnNextDraw || levelTopologyChanged;
 
-        // P-PERF-108a — FIRST-FRAME WITNESS, one line per instance: the exact
+        // P-PERF-108a â€” FIRST-FRAME WITNESS, one line per instance: the exact
         // facts every "who deleted my levels" report needs (adopt / init /
         // clear / topo / hold / stage / base). One Print per attach; it is the
         // line the next live report is read against.
@@ -3807,7 +3844,7 @@ void RedrawAllObjects(bool force_redraw=false)
         }
 
         if(shouldClearLevels && !historyHold) {
-            // P-PERF-108a — WIPE WITNESS: the author of every family delete, so
+            // P-PERF-108a â€” WIPE WITNESS: the author of every family delete, so
             // a wipe can never again be a line the log does not name. Rate-limited
             // (2 s) so a hotkey held down cannot flood Experts.
             static uint s_lastWipeWitnessMs = 0;
@@ -3825,16 +3862,16 @@ void RedrawAllObjects(bool force_redraw=false)
         }
 
         // P-PERF-06: ANY wipe rebuilds in stages (attach, TF switch, topology
-        // toggle, custom-price re-anchor — all of them materialise ~900
+        // toggle, custom-price re-anchor â€” all of them materialise ~900
         // objects). Unconditional restart: a toggle that wipes mid-staging
         // must rebuild from stage 1, or the wiped families never come back.
-        // P-PERF-108a: and a HELD frame arms nothing — the wipe it would
+        // P-PERF-108a: and a HELD frame arms nothing â€” the wipe it would
         // rebuild for has not run; the release frame arms and runs both.
         if(shouldClearLevels && !historyHold) {
             g_buildStage = BUILD_STAGE_LINES;
         }
 
-        // P-PERF-02 GEOMETRY SIGNATURE — the algorithmic half of the fix.
+        // P-PERF-02 GEOMETRY SIGNATURE â€” the algorithmic half of the fix.
         // The render below is a pure function of the values in this signature.
         // Every heavy frame that arrives with the flag set but NO input moved
         // (the 5 s ATR tick, a label relayout, any event that raised the flag
@@ -3843,8 +3880,8 @@ void RedrawAllObjects(bool force_redraw=false)
         // resulting pixels were identical. With the signature the work happens
         // only when the picture really changes; a steady frame is ~15 string
         // compares and zero syscalls.
-        // P-PERF-108/108a: the history hold — and, since 108a, the wipe it
-        // gates — lives ABOVE the shouldClearLevels computation; see the
+        // P-PERF-108/108a: the history hold â€” and, since 108a, the wipe it
+        // gates â€” lives ABOVE the shouldClearLevels computation; see the
         // "THE HOLD COMES FIRST" block there for the full argument.
         // P-PERF-25: the mask term is kept OUT of the core so a line-visibility
         // flip is provably a visibility-only change.
@@ -3878,28 +3915,28 @@ void RedrawAllObjects(bool force_redraw=false)
                           DoubleToString(g_highestHigh, s_cachedDigits) + "|" +
                           DoubleToString(g_lowestLow, s_cachedDigits) + "|" +
                           DoubleToString(GetCurrentScalingFactor(), 8) + "|" +
-                          // P-UI-98: the step override is GEOMETRY — it moves every
+                          // P-UI-98: the step override is GEOMETRY â€” it moves every
                           // level. A drag that changed F must never read as the same
                           // picture (the P-UI-52 trap with a new seat).
                           DoubleToString(StepOverrideFactor(), 6) + "|" +
-                          // P-VIEW-02 (2026-09-29) — THE WINDOW IS NOT GEOMETRY, SO A
+                          // P-VIEW-02 (2026-09-29) â€” THE WINDOW IS NOT GEOMETRY, SO A
                           // PAN IS NOT A REBUILD. `vpTop|vpBottom` stood here and they
                           // are the cull window, which re-derives whenever the chart's
                           // visible range moves by P_P4_VP_HYSTERESIS_PCT (the macro and
-                          // the whole window are retired now — P-VIEW-05, 2026-10-16) —
+                          // the whole window are retired now â€” P-VIEW-05, 2026-10-16) â€”
                           // i.e. on a plain scroll or a live scale drift, with
                           // NO level geometry changing. Measured: one such re-derivation
-                          // is a full family rebuild — ~300 levels re-derived, every line
+                          // is a full family rebuild â€” ~300 levels re-derived, every line
                           // and label mask re-asserted, and ClearAllLabels() deleting and
                           // re-creating EVERY label on the chart, the trade card and the
-                          // countdown included. That is the reported «همه چیز فیلکر میزنه»:
+                          // countdown included. That is the reported Â«Ù‡Ù…Ù‡ Ú†ÛŒØ² ÙÛŒÙ„Ú©Ø± Ù…ÛŒØ²Ù†Ù‡Â»:
                           // the levels, the countdown and the TRex card blink together,
                           // because one window term dragged the whole picture through a
                           // delete-and-recreate pass. The cull is now decided PER FRAME
                           // in the render (P-VIEW-01: RenderTriggerLines/RenderZones never
-                          // let the window write a mask — and P-VIEW-05 later removed the
+                          // let the window write a mask â€” and P-VIEW-05 later removed the
                           // window from their signatures entirely), so the picture is a
-                          // pure function of the level geometry again — which is what this
+                          // pure function of the level geometry again â€” which is what this
                           // signature was for. Cost of the fix: two DoubleToString calls
                           // and two compares gone; steady frames untouched.
                           IntegerToString(IsIndicatorHidden() ? 1 : 0) +
@@ -3913,7 +3950,7 @@ void RedrawAllObjects(bool force_redraw=false)
                           // died (P-UI-47).
         frameSig = frameCore + "|" + IntegerToString(g_linesVisible ? 1 : 0);
         bool geometryChanged = (frameSig != s_lastFrameSig);
-        // P-PERF-06: staging frames always build — each one owns its family.
+        // P-PERF-06: staging frames always build â€” each one owns its family.
         if(g_buildStage != 0) geometryChanged = true;
 
         // P-PERF-25: A LINE-VISIBILITY-ONLY CHANGE NEEDS NO RENDER.
@@ -3935,7 +3972,7 @@ void RedrawAllObjects(bool force_redraw=false)
                         s_lastFrameCore != "" && frameCore == s_lastFrameCore &&
                         frameSig != s_lastFrameSig);
 
-        // P-PERF-06: the BLOCK stage draws nothing itself — the labels block
+        // P-PERF-06: the BLOCK stage draws nothing itself â€” the labels block
         // below is its family. (A wipe in a BLOCK frame already restarted the
         // stage to LINES above, so skipping here can never orphan a wipe.)
         // P-PERF-30: `geometryChanged` alone is not the whole question - it only
@@ -4002,11 +4039,11 @@ void RedrawAllObjects(bool force_redraw=false)
     {
         ClearAllLevels(objectPrefix);
         // P-PERF-38d: the family is gone, so the adoption stamp must go with it
-        // — otherwise a later timeframe switch would adopt a chart that holds
+        // â€” otherwise a later timeframe switch would adopt a chart that holds
         // nothing and skip the one wipe that is genuinely required.
         ClearTopologyAdoptionStamp();
         // The levels are GONE from the chart, so the stored signature no
-        // longer describes it — re-enabling the switch must redraw them.
+        // longer describes it â€” re-enabling the switch must redraw them.
         s_lastFrameSig = "";
         s_lastFrameCore = "";   // P-PERF-25: both halves are stale together
         g_buildStage = 0;   // P-PERF-06: a rebuild in flight has nothing to build into
@@ -4015,7 +4052,7 @@ void RedrawAllObjects(bool force_redraw=false)
     }
 
     // P-PERF-06: the labels block above just ran as the last rebuild stage
-    // (needLabels is forced at BLOCK) — seal the signature so steady frames
+    // (needLabels is forced at BLOCK) â€” seal the signature so steady frames
     // skip again. When needLabels was deferred, the stage stays armed.
     // NOTE: this sits AFTER the levels block because frameSig/s_lastFrameSig
     // live there (define-before-use) and the levels block runs after needLabels.
@@ -4046,7 +4083,7 @@ void RedrawAllObjects(bool force_redraw=false)
     // P-KEY-PROBE: THE T TOGGLE'S RECONCILIATION FRAME.
     //
     // P-PERF-32b moved the PIXELS to the press's own event (SetTriggerLevelsVisible
-    // prints `[P-KEY] T applied … ms=` the moment the family's masks are written),
+    // prints `[P-KEY] T applied â€¦ ms=` the moment the family's masks are written),
     // so this line reports the OTHER half: the frame that re-asserts the family
     // afterwards. It must read like a cheap, idempotent pass - `hidden=`/`reached=`
     // are guarded masks and the bands update in place - and if it does not, the
@@ -4071,21 +4108,21 @@ void RedrawAllObjects(bool force_redraw=false)
 #endif // EVENT_HANDLERS_CALC_MQH
 //+------------------------------------------------------------------+
 //| BaseKnot_Witness.mqh                                            |
-//| P-BK-107 (2026-10-09) — THE KNOT'S OWN READ, WITNESSED.          |
+//| P-BK-107 (2026-10-09) â€” THE KNOT'S OWN READ, WITNESSED.          |
 //|                                                                  |
-//| The user's question, measured rather than argued: «الان atr همون  |
-//| گره رو نشون میده یا … atr هایی که برای لایو ما در لیبلها محاسبه    |
-//| کردیم». The note's hover prints the bands but NEVER the bar they  |
-//| were read at, so the ONE pair of numbers that answers it — the   |
+//| The user's question, measured rather than argued: Â«Ø§Ù„Ø§Ù† atr Ù‡Ù…ÙˆÙ†  |
+//| Ú¯Ø±Ù‡ Ø±Ùˆ Ù†Ø´ÙˆÙ† Ù…ÛŒØ¯Ù‡ ÛŒØ§ â€¦ atr Ù‡Ø§ÛŒÛŒ Ú©Ù‡ Ø¨Ø±Ø§ÛŒ Ù„Ø§ÛŒÙˆ Ù…Ø§ Ø¯Ø± Ù„ÛŒØ¨Ù„Ù‡Ø§ Ù…Ø­Ø§Ø³Ø¨Ù‡    |
+//| Ú©Ø±Ø¯ÛŒÙ…Â». The note's hover prints the bands but NEVER the bar they  |
+//| were read at, so the ONE pair of numbers that answers it â€” the   |
 //| ATR of the knot's own anchor bar beside the ATR of the LIVE row   |
-//| on the same rung — was unreadable from the chart and could only  |
+//| on the same rung â€” was unreadable from the chart and could only  |
 //| be claimed. It is on the FLUSHED channel now (P-LOG-3: never      |
-//| `Print` alone — the journal is a cache and reads as «nothing       |
-//| happened»).                                                       |
+//| `Print` alone â€” the journal is a cache and reads as Â«nothing       |
+//| happenedÂ»).                                                       |
 //|                                                                  |
 //| WHAT IT READS BACK: the registry's published facts (id, type,    |
-//| node time, anchor) and the ability table's OWN (TF, anchor) row — |
-//| the very row the type was decided against — plus the live row of  |
+//| node time, anchor) and the ability table's OWN (TF, anchor) row â€” |
+//| the very row the type was decided against â€” plus the live row of  |
 //| the same rung for the comparison. NOTHING is derived here a      |
 //| second time, so this witness can never describe a measurement    |
 //| the box did not use.                                             |
@@ -4099,20 +4136,20 @@ void RedrawAllObjects(bool force_redraw=false)
 //|                                                                  |
 //| COST: one bounded walk of the registry and one compare per box   |
 //| per pump round (500 ms); a still frame writes NOTHING. The line  |
-//| fires once per box per CHANGE — a new bar, a moved ATR, a new    |
-//| anchor — exactly when the note itself would rewrite.             |
+//| fires once per box per CHANGE â€” a new bar, a moved ATR, a new    |
+//| anchor â€” exactly when the note itself would rewrite.             |
 //+------------------------------------------------------------------+
 #ifndef BASE_KNOT_WITNESS_MQH
 #define BASE_KNOT_WITNESS_MQH
 
 // P-BK-107c (2026-10-09): 48 SEATS, A DELETED BOX GIVES ITS SEAT BACK, AND A FULL
-// TABLE IS SILENT — NEVER A DUPLICATE. The table used to hold 16 and, when full,
+// TABLE IS SILENT â€” NEVER A DUPLICATE. The table used to hold 16 and, when full,
 // wrote into seat 0 (`if(slot < 0) slot = 0`), so on a chart with more than 16 live
 // boxes the two oldest boxes STOLE each other's seat every pump round and each wrote
-// a line for a type that had not moved — the exact noise P-BK-107b removed. So:
+// a line for a type that had not moved â€” the exact noise P-BK-107b removed. So:
 //   * the bound is the SAME 48 the ability table and the pump's ask list use, which is
 //     the most rows one chart's boxes can ask for (BK_ENG_ROW_MAX);
-//   * a seat whose box is no longer in the registry is RELEASED first, every round —
+//   * a seat whose box is no longer in the registry is RELEASED first, every round â€”
 //     deleting a box frees its seat, and so does a registry wipe at attach, with no
 //     cross-layer call (this file sits ABOVE BaseKnotTool, so it may not call into it);
 //   * a table that is genuinely full of LIVE boxes writes NOTHING for the newcomer
@@ -4131,7 +4168,7 @@ struct BaseKnotTwRow
 };
 static BaseKnotTwRow s_bkTw[BK_TW_MAX];
 // A seat whose box left the registry is released. One bounded walk of the (tiny) seat
-// table against the registry, per pump round — the same "a stale row cannot answer" law
+// table against the registry, per pump round â€” the same "a stale row cannot answer" law
 // the ability table obeys (P-BK-79), kept here so a deleted box costs nothing later.
 void BaseKnotTwReclaim()
 {
@@ -4163,7 +4200,7 @@ void BaseKnotTypeWitness()
       if(nodeTF <= 0)
       {
          string pend = " [P-BK-107] box=" + id + " pending: no class published yet (no Sync has run for this box)";
-         // P-BK-107b: once per box, like the typed branch — a box whose class never arrives
+         // P-BK-107b: once per box, like the typed branch â€” a box whose class never arrives
          // must not write a line every 500 ms.
          bool seenPend = false;
          for(int e = 0; e < BK_TW_MAX; e++)
@@ -4185,7 +4222,7 @@ void BaseKnotTypeWitness()
       double atr = 0.0, pat = 0.0, str = 0.0, step = 0.0, label = 0.0;
       bool warm = BaseKnotAbilityGet(nodeTF, an, atr, pat, str);   // the row the TYPE was decided against
       BaseKnotStepRow(nodeTF, an, step);
-      // THE LIVE NUMBER THE LABELS PRINT for this very rung — `GetATRForTimeframe` is the
+      // THE LIVE NUMBER THE LABELS PRINT for this very rung â€” `GetATRForTimeframe` is the
       // ATR column's own owner (Labels_A.mqh: `CalculateWeightedATRForTimeframe` under a
       // 30 s cache), so the comparison is the one that was asked for: the knot's bar against
       // today's row of the SAME formula, not a second reading of ours. The ability table's
@@ -4195,11 +4232,11 @@ void BaseKnotTypeWitness()
       double pip = BaseKnotPipSize();
       if(labelPrice > 0.0 && pip > 0.0) label = labelPrice / pip;
       // P-BK-107b (2026-10-09): THE GUARD IS THE TYPE, AND ONLY THE TYPE. It used to be
-      // (type, anchor, ATR, step) — every field — and the base's own right side moves
-      // whenever its walk re-reads the band (`11:15 → 13:35 → 16:15 → 19:20 → 23:10` on
-      // one box, ATR 71.3 → 65.6), so a single box that never changed type wrote a dozen
+      // (type, anchor, ATR, step) â€” every field â€” and the base's own right side moves
+      // whenever its walk re-reads the band (`11:15 â†’ 13:35 â†’ 16:15 â†’ 19:20 â†’ 23:10` on
+      // one box, ATR 71.3 â†’ 65.6), so a single box that never changed type wrote a dozen
       // lines and the type's actual moves were lost in the noise. The question this
-      // witness exists for is «which type, against which bar» — a bar that moved without
+      // witness exists for is Â«which type, against which barÂ» â€” a bar that moved without
       // moving the type is the note's business (it prints it), not the log's. So the line
       // fires on a type change and on the first sight of a box, and a still type is silent.
       bool seen = false;
@@ -4207,7 +4244,7 @@ void BaseKnotTypeWitness()
       {
          if(!s_bkTw[e].used || s_bkTw[e].id != id) continue;
          if(s_bkTw[e].kind == g_bkBoxes[i].nodeKind) seen = true;
-         else s_bkTw[e].kind = g_bkBoxes[i].nodeKind;   // the type moved — refresh the seat in place
+         else s_bkTw[e].kind = g_bkBoxes[i].nodeKind;   // the type moved â€” refresh the seat in place
          break;
       }
       if(seen) continue;
@@ -4241,13 +4278,13 @@ void BaseKnotTypeWitness()
    }
 }
 
-// P-BK-111 (2026-10-09): THE FLIP'S WITNESS — ON THE FLUSHED CHANNEL, WITH A READ-BACK.
-// The direction cell is the one control whose whole claim is «it changed something the chart
-// shows», and the two ways it can be wrong are silent: the side does not move (a write aimed
+// P-BK-111 (2026-10-09): THE FLIP'S WITNESS â€” ON THE FLUSHED CHANNEL, WITH A READ-BACK.
+// The direction cell is the one control whose whole claim is Â«it changed something the chart
+// showsÂ», and the two ways it can be wrong are silent: the side does not move (a write aimed
 // at a field nobody re-reads) or it moves and the next 500 ms pump puts it straight back (a
-// lock the follow does not honour). Both read as «کلیک کردم هیچی نشد» and neither is visible
+// lock the follow does not honour). Both read as Â«Ú©Ù„ÛŒÚ© Ú©Ø±Ø¯Ù… Ù‡ÛŒÚ†ÛŒ Ù†Ø´Ø¯Â» and neither is visible
 // from the chart, because the note's own caption is a lie the chart believes. So the line
-// carries the box, the side BEFORE and AFTER, the lock, and the GlobalVariable's own value —
+// carries the box, the side BEFORE and AFTER, the lock, and the GlobalVariable's own value â€”
 // and it reads the OBJECT's value back, not the field it just wrote.
 void BaseKnotDirWitness()
 {
@@ -4266,7 +4303,7 @@ void BaseKnotDirWitness()
    }
 }
 
-// P-BK-116 (2026-10-21): the line-end column's own arithmetic, on the flushed channel — the
+// P-BK-116 (2026-10-21): the line-end column's own arithmetic, on the flushed channel â€” the
 // lot the risk % bought, the pip's money, the balance it was sized from, and every leg's
 // pips + money. It reads the numbers the PAINT used (`BaseKnotPipWitTake`), so the log and the
 // ink can never describe different sizes, and a still frame says nothing (the string is
@@ -4278,16 +4315,16 @@ void BaseKnotPipWitness()
    DrawStripDiagEmit("[BK-PIP] " + w);
 }
 
-// P-BK-115a (2026-10-21): THE KEEPER'S OWN PULSE — AND IT IS SILENT WHEN THE CHART IS STILL.
-// «مدام روی چارت بیس نات حذف و رسم میشه و اپدیت میشه» is a claim about FREQUENCY, and the one
+// P-BK-115a (2026-10-21): THE KEEPER'S OWN PULSE â€” AND IT IS SILENT WHEN THE CHART IS STILL.
+// Â«Ù…Ø¯Ø§Ù… Ø±ÙˆÛŒ Ú†Ø§Ø±Øª Ø¨ÛŒØ³ Ù†Ø§Øª Ø­Ø°Ù Ùˆ Ø±Ø³Ù… Ù…ÛŒØ´Ù‡ Ùˆ Ø§Ù¾Ø¯ÛŒØª Ù…ÛŒØ´Ù‡Â» is a claim about FREQUENCY, and the one
 // instrument that can settle it is the keeper's own count: `BaseKnotNoteCornerRefresh` shares
 // the 500 ms pump, so a tree that Syncs on every round prints two lines a second for ever
-// with nothing on the chart changing, and a tree that respects §5 prints NONE.
+// with nothing on the chart changing, and a tree that respects Â§5 prints NONE.
 // The read-back is the keeper's (`BaseKnotNoteSyncTake`, BaseKnotTool.mqh) and the line
 // carries what a reader needs to tell the two apart: how many Syncs, the worst one's ms (the
 // full family rewrite is the expensive half), the box, and whether a note is even supposed to
 // be up. Called AFTER the pump's own SyncBadges, from both entries' pump (BiotakKit / the Lite
-// tick pump) — the same place the keeper runs.
+// tick pump) â€” the same place the keeper runs.
 void BaseKnotNoteWitness()
 {
    uint ms = 0;
@@ -4313,10 +4350,10 @@ void BaseKnotNoteWitness()
 //| OnCalculate Handler (matching MT5: tick throttle + cache inv.)   |
 //+------------------------------------------------------------------+
 //==============================================================================
-// P-PERF-04 EVENT BUDGET — measure the paths the user FEELS
+// P-PERF-04 EVENT BUDGET â€” measure the paths the user FEELS
 //
 // P-PERF-02/03 instrumented the TICK path, which is why its fixes were real but
-// incomplete: the complaints that survived were about INTERACTION — working
+// incomplete: the complaints that survived were about INTERACTION â€” working
 // with the chart, with the panel, and switching timeframe. None of those paths
 // had a single line of measurement, so they could only be guessed at. These two
 // helpers turn the next report into a named phase too. They log AT MOST one
@@ -4385,7 +4422,7 @@ void P4ObjectCensus()
    _LOG_GATE_W Print("[W][PERF] obj census: ", line, "total=", ObjectsTotal(0, -1, -1));
 }
 
-// P-PERF-117b (2026-10-17) — «خیلی چیزا باقی میمونه»: a leftover must name itself.
+// P-PERF-117b (2026-10-17) â€” Â«Ø®ÛŒÙ„ÛŒ Ú†ÛŒØ²Ø§ Ø¨Ø§Ù‚ÛŒ Ù…ÛŒÙ…ÙˆÙ†Ù‡Â»: a leftover must name itself.
 //
 // Two moments make a leftover visible, and each one is printed here:
 //   * `oninit` - the first statements of OnInit, BEFORE this instance has
@@ -4433,8 +4470,8 @@ void P4ReportSlow(const string what, const uint ms, const uint budget)
 
 string P4MsTag(const uint ms) { return IntegerToString((int)ms); }
 
-// ══════════════════════════════════════════════════════════════════════════
-// P-DRAW-148 (2026-10-23) — WHOSE CLICK IS THIS?
+// â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•
+// P-DRAW-148 (2026-10-23) â€” WHOSE CLICK IS THIS?
 //
 // `CompatOneClickDedupe` drops the chart click that follows an object click,
 // because MT5 reports one button-up twice. It never asked whose object it was,
@@ -4442,27 +4479,27 @@ string P4MsTag(const uint ms) { return IntegerToString((int)ms); }
 //
 //   [dsclick] DEDUPE dropped CHART_CLICK (obj="BTRS_OBJ_63661149136134_FG" 0ms before)
 //
-// `BTRS_OBJ_…_FG` is this product's own render-engine canvas (Engine/RenderPlatform,
+// `BTRS_OBJ_â€¦_FG` is this product's own render-engine canvas (Engine/RenderPlatform,
 // `RPlatObjName`). MT5 fires OBJECT_CLICK for it on EVERY click that lands on the
-// chart rather than on a control — it is `OBJPROP_SELECTABLE=0`, and on MT5 that
+// chart rather than on a control â€” it is `OBJPROP_SELECTABLE=0`, and on MT5 that
 // flag governs SELECTION, not the click event. So the canvas's click armed the drop
-// and the CHART click — the only channel that can open the strip on a drawing the
-// terminal will not name for us — was thrown away, on every single click.
+// and the CHART click â€” the only channel that can open the strip on a drawing the
+// terminal will not name for us â€” was thrown away, on every single click.
 //
-// That is the user's report, exactly: «این چیزها اصلا سلکت و حذف نمی‌شه» against the
-// two `LM_…_Line` leg rulers. Their press names the line (`PENSTACKARM obj="LM_…_Line"`),
+// That is the user's report, exactly: Â«Ø§ÛŒÙ† Ú†ÛŒØ²Ù‡Ø§ Ø§ØµÙ„Ø§ Ø³Ù„Ú©Øª Ùˆ Ø­Ø°Ù Ù†Ù…ÛŒâ€ŒØ´Ù‡Â» against the
+// two `LM_â€¦_Line` leg rulers. Their press names the line (`PENSTACKARM obj="LM_â€¦_Line"`),
 // the release is delivered, and the strip never hears it.
 //
 // So the question is not "is this object ours" but "does this click OWN the release".
 // A paint surface does not: its click carries no action, and the chart click behind
-// it is the user's own release. The UI families and the drawings we serve do own it —
+// it is the user's own release. The UI families and the drawings we serve do own it â€”
 // they act on the object click, and the chart click of the same release must not
 // become a second gesture.
 //
 // `DrawKindOf` is deliberately NOT the test: it answers by TYPE, and a canvas is a
-// bitmap label while a foreign rectangle is still a rectangle — a type test cannot
+// bitmap label while a foreign rectangle is still a rectangle â€” a type test cannot
 // tell "a drawing" from "a surface". The families are name families, so names decide.
-// ══════════════════════════════════════════════════════════════════════════
+// â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•
 bool ClickOwnedByUs(const string nm)
 {
    if(nm == "") return false;
@@ -4481,12 +4518,12 @@ bool ClickOwnedByUs(const string nm)
 }
 
 //==============================================================================
-// P-PERF-32 — ONE OWNER FOR THE STRUCTURE SWITCHES (card 11 rows 1-6)
+// P-PERF-32 â€” ONE OWNER FOR THE STRUCTURE SWITCHES (card 11 rows 1-6)
 //
 // The master / L1-L5 switches change NO geometry (the level SET is
 // switch-invariant; they only choose zone colours), yet they rode
 // REFRESH_BUFFERS into a full RedrawAllObjects: geometry-key miss,
-// whole-family recompute and re-assert, overrides flush — inside the click.
+// whole-family recompute and re-assert, overrides flush â€” inside the click.
 // On a weak PC the press felt dead. So the switch never reaches the render:
 // the owner sets the state, persists the OV_ key (P-UI-02: REFRESH_NONE rows
 // must save explicitly), repaints the recoloured zones via
@@ -4546,14 +4583,14 @@ void StructureSwitchBatchEnd()
 }
 
 //==============================================================================
-// P-PERF-32b — THE TRIGGER SWITCH PAINTS IN ITS OWN EVENT (one owner).
+// P-PERF-32b â€” THE TRIGGER SWITCH PAINTS IN ITS OWN EVENT (one owner).
 //
 // The same shape as SetStructureVisible above, for the family whose feedback
 // used to be the RENDER's: the state, the persisted key, the family's own mask
-// walk (`TriggerFamilyWalk` — the family answers to a mask now, see RenderZones'
-// OFF branch) and the discrete repaint. «سطوح تریگر دیر خاموش و روشن میشه» is
+// walk (`TriggerFamilyWalk` â€” the family answers to a mask now, see RenderZones'
+// OFF branch) and the discrete repaint. Â«Ø³Ø·ÙˆØ­ ØªØ±ÛŒÚ¯Ø± Ø¯ÛŒØ± Ø®Ø§Ù…ÙˆØ´ Ùˆ Ø±ÙˆØ´Ù† Ù…ÛŒØ´Ù‡Â» is
 // exactly what the old shape produced: the press raised `g_redrawTHLevelsNeeded`
-// and the pixels waited for a heavy frame — on a weak PC a visibly dead press.
+// and the pixels waited for a heavy frame â€” on a weak PC a visibly dead press.
 //
 // THREE CALLERS, ONE OWNER: the T hotkey, the ring's TRIGGER light and the
 // card's SHOW row (BiotakPanels_Apply, case 0 row 3). They used to keep three
@@ -4563,10 +4600,10 @@ void StructureSwitchBatchEnd()
 // leftover: it is what BUILDS the family when the chart carries none yet (a
 // fresh attach starts with the overlay OFF, so the first ON has nothing to
 // un-mask). The frame then re-asserts the same masks through the same writer
-// and changes no pixel — `[P-KEY] T settled … ms=` is that reconciliation, on
+// and changes no pixel â€” `[P-KEY] T settled â€¦ ms=` is that reconciliation, on
 // the record. In canvas mode (P-PERF-116, MT5-ONLY) the press's walk flips the
 // recs and repaints the layer on the spot, so the flag stays down; the one
-// build the press can still owe — the chart carries no band yet — rides the
+// build the press can still owe â€” the chart carries no band yet â€” rides the
 // `bands=0` arm below, unchanged.
 //
 // Cost: one bounded cache walk per press (guarded masks; ZERO writes when the
@@ -4579,13 +4616,13 @@ void SetTriggerLevelsVisible(const bool on)
    GlobalVariableSet("Biotak_TriggerLevels_" + GetCachedChartIdStr(), on ? 1.0 : 0.0);
    int seen = 0;
    int written = TriggerFamilyWalk(on, seen);
-   // P-PERF-116 (2026-10-17) — IN CANVAS MODE THE WALK *IS* THE PAINT.
+   // P-PERF-116 (2026-10-17) â€” IN CANVAS MODE THE WALK *IS* THE PAINT.
    // RBridgeTriggerWalk flips the recs and repaints the overlay layer on the
    // spot (its own push+paint), and the entry's same-event pump (KEYDOWN /
-   // OBJECT_CLICK) re-asserts the layer masks — so the re-render this flag owes
+   // OBJECT_CLICK) re-asserts the layer masks â€” so the re-render this flag owes
    // could only re-derive the ladder and repaint what the press already
    // painted: the press's whole remaining cost, and the user's report
-   // («روشن و خاموش کردن سطوح کند هست»). The object path keeps P-PERF-21's
+   // (Â«Ø±ÙˆØ´Ù† Ùˆ Ø®Ø§Ù…ÙˆØ´ Ú©Ø±Ø¯Ù† Ø³Ø·ÙˆØ­ Ú©Ù†Ø¯ Ù‡Ø³ØªÂ»). The object path keeps P-PERF-21's
    // contract untouched.
 #ifdef BIOTAK_RENDER_ENGINE
    if(!RBridgeActive())
@@ -4601,7 +4638,7 @@ void SetTriggerLevelsVisible(const bool on)
    if(on && seen == 0)
       ScheduleHeavyFrame("trigger-build");
    RepaintForDiscreteAction();      // P-PERF-24: the press paints NOW
-   // P-KEY-PROBE — PRESS → PAINTED, the number the latency report is judged by.
+   // P-KEY-PROBE â€” PRESS â†’ PAINTED, the number the latency report is judged by.
    // `bands=` is the family the walk decided and `masks=` what the chart actually
    // paid for; `bands=0` says the render still has to build it (the one slow
    // direction left, and it can only happen once per attach).
@@ -4611,8 +4648,8 @@ void SetTriggerLevelsVisible(const bool on)
 }
 
 // P-PERF-10: named-phase report for the INIT path (attach / TF switch). The
-// tick ledger cannot attribute OnInit's 3.2-4.1 s — it measures a frame, not
-// the init sequence — so the entry passes its two halves and OnInitHandler
+// tick ledger cannot attribute OnInit's 3.2-4.1 s â€” it measures a frame, not
+// the init sequence â€” so the entry passes its two halves and OnInitHandler
 // leaves the four domain phases in globals.
 string P4InitLedgerTag(const uint indMs, const uint uiMs)
 {
@@ -4641,14 +4678,14 @@ string P4InitLedgerTag(const uint indMs, const uint uiMs)
 }
 
 //+------------------------------------------------------------------+
-//| P-BK-46 — THE KNOT'S OWN EngSL: THE ASK / PUSH PAIR (one owner).   |
+//| P-BK-46 â€” THE KNOT'S OWN EngSL: THE ASK / PUSH PAIR (one owner).   |
 //|                                                                   |
 //| The Base/Knot trade is measured in EngSL of the knot's OWN TF     |
-//| (its base class), and EngSL is TRADE-PLAN MATH — TradePlanFormulas,
+//| (its base class), and EngSL is TRADE-PLAN MATH â€” TradePlanFormulas,
 //| which sits ABOVE BaseKnotTool (the layer law, the same one P-BK-29's
 //| movement step obeys). So the tool is never asked to read it here:  |
 //| it SAYS which TFs its live boxes call their own, this layer       |
-//| computes exactly those (TradePlanEngOf — the number the TRex       |
+//| computes exactly those (TradePlanEngOf â€” the number the TRex       |
 //| card's Eng.SL row shows, rounded to the same whole pips) and       |
 //| pushes the pairs back, where the domain stores them and rebuilds   |
 //| a knot's stop / target the moment one really moved.               |
@@ -4658,20 +4695,20 @@ string P4InitLedgerTag(const uint indMs, const uint uiMs)
 //| the SAME multi-TF ATR cache the strip and the trade block read, so |
 //| a warm chart pays cache hits and compares.                        |
 //|                                                                   |
-//| P-BK-50 (2026-09-15) — THE PLAN'S TARGET LEGS RIDE THE SAME CALL.  |
+//| P-BK-50 (2026-09-15) â€” THE PLAN'S TARGET LEGS RIDE THE SAME CALL.  |
 //| One plan per TF answers BOTH numbers a knot draws: the risk        |
 //| (`plan.eng` = EngSL, the very number the TRex card's Eng.SL row   |
 //| prints: one decimal since P-TRADEPLAN-DEC, 2026-09-16) and the    |
-//| targets (`plan.tp1..3` — the very numbers the corner row prints as  |
+//| targets (`plan.tp1..3` â€” the very numbers the corner row prints as  |
 //| `#TP1+n #TP2+n #TP3+n`). So the box can never disagree with that    |
 //| row about a target, and the tool is never asked to read ATR.       |
 //|                                                                   |
-//| P-BK-51 (2026-09-15) — AND SO DOES THE HUNTER LEG. The user's own   |
-//| rule («و برای گره etr میشه به اندازه huntsl محل ورود») sizes an     |
-//| ETR/CTR/OTR entry by ONE HuntSL, so `plan.hunter` — the leg the     |
-//| TRex card prints as `Hunter SL:` — is pushed per TF beside EngSL.   |
+//| P-BK-51 (2026-09-15) â€” AND SO DOES THE HUNTER LEG. The user's own   |
+//| rule (Â«Ùˆ Ø¨Ø±Ø§ÛŒ Ú¯Ø±Ù‡ etr Ù…ÛŒØ´Ù‡ Ø¨Ù‡ Ø§Ù†Ø¯Ø§Ø²Ù‡ huntsl Ù…Ø­Ù„ ÙˆØ±ÙˆØ¯Â») sizes an     |
+//| ETR/CTR/OTR entry by ONE HuntSL, so `plan.hunter` â€” the leg the     |
+//| TRex card prints as `Hunter SL:` â€” is pushed per TF beside EngSL.   |
 //| The ask list grew with it: the ENTRY is read on the knot's own TF |
-//| and the STOP on the node TYPE'S own time (P-BK-83 — one rung above |
+//| and the STOP on the node TYPE'S own time (P-BK-83 â€” one rung above |
 //| the class for ETR, two for CTR, three for OTR), so that rung is    |
 //| asked for as well                                                  |
 //| (BaseKnotEngNeeds walks each box' own TF AND its measure TF).       |
@@ -4695,7 +4732,7 @@ void BaseKnotEngPump()
    for(int i = 0; i < n && i < BK_ENG_ROW_MAX; i++)
    {
        // P-BK-50: one plan call feeds every push; a cold plan pushes ZEROES.
-       // P-BK-79: the row's own anchor — the bar the box' story ended on.
+       // P-BK-79: the row's own anchor â€” the bar the box' story ended on.
         STradePlan plan;
         if(!TradePlanCompute(mins[i], plan, anchors[i]))
         {
@@ -4704,51 +4741,51 @@ void BaseKnotEngPump()
            ab[i]   = 0.0; st[i] = 0.0;
            continue;
         }
-      // P-TRADEPLAN-DEC (2026-09-16): the pushed risk is the CARD'S OWN NUMBER —
-      // `plan.eng`, one decimal — not a second rounding of `engTrue`, so the box and the
+      // P-TRADEPLAN-DEC (2026-09-16): the pushed risk is the CARD'S OWN NUMBER â€”
+      // `plan.eng`, one decimal â€” not a second rounding of `engTrue`, so the box and the
       // `Eng.SL` row it is checked against cannot drift apart. A sub-pip size survives
       // the push (EURUSD M1: 0.3); only a TF the plan has no value for pushes 0, which
       // stays the tool's word for "never pushed" (BaseKnotEngPips).
       pips[i] = (plan.eng > 0.0 ? plan.eng : 0.0);
-      // P-BK-51: HuntSL rides the same row — the TRex card's Trigger.
+      // P-BK-51: HuntSL rides the same row â€” the TRex card's Trigger.
       hunts[i] = (plan.hunter > 0.0 ? plan.hunter : 0.0);   // P-TRADEPLAN-DEC: 0.1 pip, same rule
        // P-BK-120 (2026-10-22, ported from MT4): the legs are the plan's RATIOS on THIS
-       // row's EngSL — the very number `pips[i]` above pushes and the box draws its stop
-       // with — never `plan.tp1..3`, which the plan sizes off the STRUCTURE rung (a
+       // row's EngSL â€” the very number `pips[i]` above pushes and the box draws its stop
+       // with â€” never `plan.tp1..3`, which the plan sizes off the STRUCTURE rung (a
        // different stop). So a box' ticks, its stop and its R are one ruler.
        tp1[i]  = (double)TradePlanTPFromEng(plan.eng, 1);
        tp2[i]  = (double)TradePlanTPFromEng(plan.eng, 2);
        tp3[i]  = (double)TradePlanTPFromEng(plan.eng, 3);
        pric[i] = (plan.pricicle > 0 ? (double)plan.pricicle : 0.0);
        clas[i] = (plan.classic > 0 ? (double)plan.classic : 0.0);
-       // P-BK-106 — THE TYPE'S OWN MEASURE IS BACK ON ATR (P-BK-92's TH reversal retired).
+       // P-BK-106 â€” THE TYPE'S OWN MEASURE IS BACK ON ATR (P-BK-92's TH reversal retired).
        // `plan.ownPips` is THIS TF's composite ATR at THIS ROW'S anchor (TradePlanStripPips ->
        // CalculateWeightedATR, the 5/10/21/66/132/264 blend the strip and the trade plan read),
        // so the type is decided by the same ATR the rest of the chart is drawn with, read on the
-       // bar its own base ended («atr با مربوط به همون گذشته باشه که گره هستش … برای لایو حساب
-       // شده، بدرد اونجا نمیخوره», P-BK-79/105). TH had no volatility in it at all (`price * pct /
+       // bar its own base ended (Â«atr Ø¨Ø§ Ù…Ø±Ø¨ÙˆØ· Ø¨Ù‡ Ù‡Ù…ÙˆÙ† Ú¯Ø°Ø´ØªÙ‡ Ø¨Ø§Ø´Ù‡ Ú©Ù‡ Ú¯Ø±Ù‡ Ù‡Ø³ØªØ´ â€¦ Ø¨Ø±Ø§ÛŒ Ù„Ø§ÛŒÙˆ Ø­Ø³Ø§Ø¨
+       // Ø´Ø¯Ù‡ØŒ Ø¨Ø¯Ø±Ø¯ Ø§ÙˆÙ†Ø¬Ø§ Ù†Ù…ÛŒØ®ÙˆØ±Ù‡Â», P-BK-79/105). TH had no volatility in it at all (`price * pct /
        // 100`), so a calm pair and a violent one at the same price were typed by the same number.
-       // UNIT: ownPips is in PIPS and the ability table is in PRICE units — the conversion is
+       // UNIT: ownPips is in PIPS and the ability table is in PRICE units â€” the conversion is
        // HERE and nowhere else, through the pip size's one owner.
        ab[i] = (plan.ownPips > 0.0 ? plan.ownPips * BaseKnotPipSize() : 0.0);
        // P-BK-106: the STEP keeps the rung's own TH (P-BK-105). Same anchor, same row, a SECOND
-       // column — so this edit changes the type's measure and leaves every step number as it was.
+       // column â€” so this edit changes the type's measure and leaves every step number as it was.
        st[i] = THAbilityPriceNorm(inpTHVolNorm, mins[i], anchors[i]);
    }
    BaseKnotEngPush(mins, anchors, pips, hunts, tp1, tp2, tp3, n);
    BaseKnotPlanLegsPush(mins, anchors, pric, clas, n);
     // P-BK-92: P-BK-75's block below now hands TH per TF (reversed per user).
-    // P-BK-75 — THE NODE'S TYPE IS ITS HEIGHT AGAINST THE MOVEMENT ABILITIES OF ITS OWN
-    // TF (user: «به جای th از atr استفاده بشه»), so the pump hands ONE number per TF in —
-    // that TF's ATR — exactly as it already hands EngSL in: one row per TF the boxes
+    // P-BK-75 â€” THE NODE'S TYPE IS ITS HEIGHT AGAINST THE MOVEMENT ABILITIES OF ITS OWN
+    // TF (user: Â«Ø¨Ù‡ Ø¬Ø§ÛŒ th Ø§Ø² atr Ø§Ø³ØªÙØ§Ø¯Ù‡ Ø¨Ø´Ù‡Â»), so the pump hands ONE number per TF in â€”
+    // that TF's ATR â€” exactly as it already hands EngSL in: one row per TF the boxes
     // asked for, off the SAME `mins` list, so the ask and the answer cannot disagree
     // about which TFs a box draws with. The RATIOS (0.25 / 0.50 / 1.00) live in the
     // tool's own table, never here: a second place that halved an ATR would be a second
     // owner of the rule. A TF whose ATR is not warm pushes 0, which BaseKnotAbilityGet
     // reads as an ABSENCE: the type stays BK_NODE_NONE and the tooltip says so.
-     // P-BK-79: one row per (TF, anchor) — the same list, the same keys.
+     // P-BK-79: one row per (TF, anchor) â€” the same list, the same keys.
      // P-BK-106b: the class AND the two rungs above it are asked for, each at the box' own
-     // anchor, so BaseKnotAbilityGet reads three REAL ATRs (the √-law is only the cold
+     // anchor, so BaseKnotAbilityGet reads three REAL ATRs (the âˆš-law is only the cold
      // fallback). The STEP's TH rides the class row.
      BaseKnotAbilityReset();
     for(int i = 0; i < n && i < BK_ENG_ROW_MAX; i++)
@@ -4762,7 +4799,7 @@ int OnCalculateHandler(const int rates_total, const int prev_calculated, const d
     static int s_cpuWarningCount = 0;
     uint startTime = GetTickCount();
 
-    // P-UI-98d: the click's double-click window commits here too — a click that
+    // P-UI-98d: the click's double-click window commits here too â€” a click that
     // never moves the mouse again still sets its line (two stamp compares).
     HandsetClickSweep();
 
@@ -4775,7 +4812,7 @@ int OnCalculateHandler(const int rates_total, const int prev_calculated, const d
     CacheTickPrices();
 
 #ifdef BUILD_LITE
-    // P-BK-13: Lite has no RefreshKitOnBar pump — heal BK boxes (direction
+    // P-BK-13: Lite has no RefreshKitOnBar pump â€” heal BK boxes (direction
     // auto-follow + fill/edge/TP) from the tick path, same 500 ms cadence
     // Full gets from RefreshUIPerTick. Domain-only, Lite-safe.
     static uint s_bkLitePumpMs = 0;
@@ -4783,8 +4820,8 @@ int OnCalculateHandler(const int rates_total, const int prev_calculated, const d
        uint bkNow = GetTickCount();
        // P-BK-29/47: the Full pump (BiotakKit) pushes the movement step for the
        // note's break story (the type is the node's length and needs no size);
-       // TH is below BaseKnotTool (THCalculations, P-BK-92, was ATR), so Lite —
-       // which has no RefreshOnBar — hands the same TH points in from its tick pump.
+       // TH is below BaseKnotTool (THCalculations, P-BK-92, was ATR), so Lite â€”
+       // which has no RefreshOnBar â€” hands the same TH points in from its tick pump.
        // P-BK-46: and the same pump hands the knots' EngSL risk in (BaseKnotEngPump).
         if(bkNow - s_bkLitePumpMs >= 500) { s_bkLitePumpMs = bkNow; BaseKnotStepPush(THAbilityPriceNorm(inpTHVolNorm, Period(), 0)); BaseKnotEngPump(); BaseKnotSyncBadges(); BaseKnotNoteWitness(); BaseKnotPipWitness(); TradePlanLiveTick(); }   // P-BK-115a/116: the keeper's and the column's pulses, on the flushed channel
     }
@@ -4800,7 +4837,7 @@ int OnCalculateHandler(const int rates_total, const int prev_calculated, const d
 
     // P-TH3-P6: the six-condition pivot markers (self-throttled to a new bar
     // or 5 s; the scan underneath is cached per new bar of its own TF).
-    // UI half only — Lite compiles no renderer (P-BUILD-01).
+    // UI half only â€” Lite compiles no renderer (P-BUILD-01).
 #ifndef BUILD_LITE
     TH3PivotMarkersUpdate();
     TH3HitPivotForward();   // P-TH3-STEP-04: the active pattern's ladder follows its own reaction
@@ -4825,7 +4862,7 @@ int OnCalculateHandler(const int rates_total, const int prev_calculated, const d
     bool significantPriceChange = (priceChangePercent > 0.1);
     bool barsChanged = (currentBarTime != s_lastBarTime && s_lastBarTime != 0);
     bool isNewBar = barsChanged;
-    // P-PERF-95 (BUG-04, 2026-10-13) — THE WITNESS THAT SURVIVES THE RELOAD.
+    // P-PERF-95 (BUG-04, 2026-10-13) â€” THE WITNESS THAT SURVIVES THE RELOAD.
     //
     // `s_lastPeriod` is a function-local static, so on MT5 the very reload a
     // timeframe switch performs re-initialises it: the first frame after the
@@ -4889,7 +4926,7 @@ int OnCalculateHandler(const int rates_total, const int prev_calculated, const d
         RedrawAllObjects(g_redrawTHLevelsNeeded || g_forceClearOnNextDraw);
         TH3_PROF_END(RedrawCall);
 
-        // P-PERF-02: ChartRedraw after RedrawAllObjects — but ONLY when that
+        // P-PERF-02: ChartRedraw after RedrawAllObjects â€” but ONLY when that
         // frame actually painted. The idle frames (nothing pending) used to ask
         // the terminal for a full chart repaint at tick rate anyway.
         uint afterRedrawMs = GetTickCount();
@@ -4996,16 +5033,16 @@ bool IsZoneBoxBorderObject(const string name)
 }
 
 //==============================================================================
-// P-UI-61 — the drag has ONE anchor writer and ONE frame owner. Reported: the
-// custom-price drag lags and the released line rebuilds the ladder elsewhere —
+// P-UI-61 â€” the drag has ONE anchor writer and ONE frame owner. Reported: the
+// custom-price drag lags and the released line rebuilds the ladder elsewhere â€”
 // both halves were one defect, because `g_customTHStartPrice` (the value the whole
 // ladder derives from) was written INSIDE the redraw throttle: every event in the
 // 50 ms window was DROPPED, not deferred (line ~30 Hz, anchor 20 Hz), and the
 // CARRY channel never persisted, so the release re-resolved from a key older than
 // the gesture and overwrote the anchor with it. Rules now:
-//   * `CustomPriceDragAnchorSet(price)` — the only writer of the anchor during a
+//   * `CustomPriceDragAnchorSet(price)` â€” the only writer of the anchor during a
 //     gesture, persisting through the P-UI-56 writer (steady state: one compare);
-//   * `CustomPriceDragFrame(force)` — the only caller of the heavy pass from the
+//   * `CustomPriceDragFrame(force)` â€” the only caller of the heavy pass from the
 //     drag, so both channels share ONE budget; a refused frame is OWED.
 //   * the release settles from the OBJECT (the one value MT4 keeps exact).
 //==============================================================================
@@ -5043,13 +5080,13 @@ void CustomPriceDragFrame(const bool force)
         s_cpDragFrameOwed = false;
     }
 #ifndef BUILD_LITE
-    // P-UI-152 (2026-10-02) — THE SHARED DRAG FRAME, PRICED. User order: «هنوز هم
-    // مثل خود خط کاستوم پرایس ریل تایم واقعی نشده ... به دقت بررسی کن». This is
+    // P-UI-152 (2026-10-02) â€” THE SHARED DRAG FRAME, PRICED. User order: Â«Ù‡Ù†ÙˆØ² Ù‡Ù…
+    // Ù…Ø«Ù„ Ø®ÙˆØ¯ Ø®Ø· Ú©Ø§Ø³ØªÙˆÙ… Ù¾Ø±Ø§ÛŒØ³ Ø±ÛŒÙ„ ØªØ§ÛŒÙ… ÙˆØ§Ù‚Ø¹ÛŒ Ù†Ø´Ø¯Ù‡ ... Ø¨Ù‡ Ø¯Ù‚Øª Ø¨Ø±Ø±Ø³ÛŒ Ú©Ù†Â». This is
     // the ONE function both hand-set gestures pace their pixels with, so it is the
     // only place the two can be compared: `who=` names the channel, `run=0` is a
     // frame the 50 ms budget refused (the cheap path), `ms=` is what the frame
     // that DID run cost, and `lv=` is the LEVELS phase of the ledger it filled
-    // (P-PERF-03) — i.e. whether the price is the family re-derivation or the rest
+    // (P-PERF-03) â€” i.e. whether the price is the family re-derivation or the rest
     // of the frame. One bounded line per 25 ms of a live gesture, on the FLUSHED
     // channel (AGENTS.md: a witness IS the flushed file; the journal is a buffer,
     // P-DRAW-126). Read the pair as: the drag's own cadence is the gap between two
@@ -5074,7 +5111,7 @@ void CustomPriceDragFrame(const bool force)
 bool CustomPriceDragFrameOwed() { return s_cpDragFrameOwed; }
 
 //==============================================================================
-// P-UI-100 (2026-09-22) — THE POLICY THAT KEEPS A HAND-SET LINE OUT OF SOMEBODY
+// P-UI-100 (2026-09-22) â€” THE POLICY THAT KEEPS A HAND-SET LINE OUT OF SOMEBODY
 // ELSE'S GESTURE.
 //
 // The law, the primitives and the cost live in UtilityFunctions
@@ -5084,8 +5121,8 @@ bool CustomPriceDragFrameOwed() { return s_cpDragFrameOwed; }
 // gesture turns out to be a DRAW.
 //
 // The section sits HERE, after the drag-frame and the anchor writers, because
-// the restore re-asserts exactly what the settle does — the number, the anchor,
-// the marker, the frame — and every one of those writers must already be
+// the restore re-asserts exactly what the settle does â€” the number, the anchor,
+// the marker, the frame â€” and every one of those writers must already be
 // declared.
 //==============================================================================
 
@@ -5124,8 +5161,8 @@ void CustomPriceForeignDrawSeen()
         return;
     }
     // The create landed AFTER our release: the gesture is over, so the restore
-    // runs here instead. Guarded by the grab's own price — nothing clears it
-    // until the next claim — and by "no gesture of ours is live".
+    // runs here instead. Guarded by the grab's own price â€” nothing clears it
+    // until the next claim â€” and by "no gesture of ours is live".
     if(s_ownGrabPrice > 0.0 && !g_s1DragLive && !g_s1OwnActive)
         CustomPriceRestoreGrabPrice();
 }
@@ -5134,12 +5171,12 @@ void CustomPriceForeignDrawSeen()
 //
 // The guard has a call site at every gesture START this indicator can observe,
 // but the terminal performs gestures whose events another layer consumes whole
-// (the box tool's draw session returns before the custom-price block — see
+// (the box tool's draw session returns before the custom-price block â€” see
 // P-UI-100's note in BaseKnotTool), so the invariant also needs an owner that
 // does not depend on any event reaching us. This is it: the 250 ms timer.
 //
 // The button gate is deliberate and conservative (`UILeftButtonUp`: BOTH
-// conventions must agree the button is free — P-UI-73's rule for the same probe).
+// conventions must agree the button is free â€” P-UI-73's rule for the same probe).
 // A press we did not see belongs to somebody else's gesture, and the selection it
 // made is theirs to end; the first timer after the release heals it. A gesture of
 // OURS is never healed either way: the guard skips the lines its own gesture
@@ -5148,7 +5185,7 @@ void HandLinesSelectionNet()
 {
     if(!UILeftButtonUp()) return;
     HandLinesSelectionGuard();
-    // P-UI-100c: and the same net asks the second half of the invariant — the
+    // P-UI-100c: and the same net asks the second half of the invariant â€” the
     // line must sit on the anchor the ladder is drawn from. Gated by the same
     // "no button is down" witness, so it can never touch a live drag; a line
     // that really drifted is put back within one 250 ms beat.
@@ -5156,11 +5193,11 @@ void HandLinesSelectionNet()
 }
 
 //==============================================================================
-// P-UI-98 — THE FIRST STEP IS DRAGGABLE (custom-price mode). Requested: the custom
+// P-UI-98 â€” THE FIRST STEP IS DRAGGABLE (custom-price mode). Requested: the custom
 // line AND step 1 selectable / draggable / deselectable (only step 1), the chosen
 // step carrying to the other timeframes at the same ratios.
 // THE HANDLE: the trigger line ONE STEP from the custom price line, picked by
-// GEOMETRY at render time (`Step1HandlePick`), never by rung number — `_Above_1` /
+// GEOMETRY at render time (`Step1HandlePick`), never by rung number â€” `_Above_1` /
 // `_Below_2`, since the below rung-1 line lands exactly ON the custom line (98f).
 // THE MATH: F = |dragged - start| / the mode's natural first step, ONE MULTIPLIER
 // on the factory's own stepSizes, CHART-SCOPED so every TF re-scales by the same F
@@ -5210,7 +5247,7 @@ void Step1GestureStateClear()
 
 // The handle match. P-UI-98f: the handle is the line ONE STEP from the custom
 // price line (picked by geometry in LevelPipeline's Step1HandlePick), which is
-// `_Above_1` above but `_Below_2` below — the below side's rung-1 line is the
+// `_Above_1` above but `_Below_2` below â€” the below side's rung-1 line is the
 // zone boundary drawn ON the custom price line. A suffix test cannot name that
 // pair, so the ONE owner of the answer is the render's own stash: the face
 // owner wrote both names when it wrote both faces, and the gesture, the drag
@@ -5235,7 +5272,7 @@ bool Step1LineIsAbove(const string name)
 void Step1LineDragApply(const string name)
 {
     // First event of a gesture: the view is the gesture's until the release
-    // (idempotent — a live custom-price lock is re-asserted, never re-captured).
+    // (idempotent â€” a live custom-price lock is re-asserted, never re-captured).
     if(!g_s1DragLive)
     {
         g_s1DragLive = true;
@@ -5264,7 +5301,7 @@ void Step1LineDragApply(const string name)
         s_s1GrabFactor = StepOverrideFactor();
     }
 
-    // P-UI-98f: the side comes from the stash, never from the name's tail — the
+    // P-UI-98f: the side comes from the stash, never from the name's tail â€” the
     // below handle is `_Below_2` (see Step1LineIsDragHandle). And the distance
     // read off the custom price line is the STEP the ladder wears: every drawn
     // trigger line sits a whole number of steps from it (`start + k*step`
@@ -5273,7 +5310,7 @@ void Step1LineDragApply(const string name)
     bool above = Step1LineIsAbove(name);
     double newFirst = above ? (dragged - start) : (start - dragged);
     // the handle icon rides its own drag (the render skips the dragged line, so
-    // the stash is stale until settle — the drag channel IS the live answer)
+    // the stash is stale until settle â€” the drag channel IS the live answer)
     if(above)
     {
         g_s1MarkAbovePrice = dragged;
@@ -5285,7 +5322,7 @@ void Step1LineDragApply(const string name)
         HandsetHandleAt(S1MarkName(-1), dragged, S1_HANDLE_RES);
     }
     // The wrong side (dragged across the start) or a sub-point step is not a
-    // small step, it is no step — ignore it; the release frame snaps the line
+    // small step, it is no step â€” ignore it; the release frame snaps the line
     // back to the step the ladder actually wears.
     if(newFirst < _Point) return;
 
@@ -5314,9 +5351,9 @@ void Step1LineDragApply(const string name)
     CustomPriceDragFrame(false);   // the shared 50 ms budget; the refused frame is owed
 #ifndef BUILD_LITE
     const bool paid = !CustomPriceDragFrameOwed();   // this very event's frame, or one owed
-    // P-UI-150: THE DRAG'S OWN WITNESS, on the FLUSHED channel — AGENTS.md: "a witness
+    // P-UI-150: THE DRAG'S OWN WITNESS, on the FLUSHED channel â€” AGENTS.md: "a witness
     // IS the flushed file", because MT4's journal is a RAM buffer and a Print answers
-    // «nothing happened» long after the hand moved (P-DRAW-126). One bounded line per
+    // Â«nothing happenedÂ» long after the hand moved (P-DRAW-126). One bounded line per
     // 25 ms of a live gesture, and only when the factor really changed (the dead band
     // above returns first), so the next report is a number instead of an impression:
     // the factor the hand drew, the side, WHO owns the movement (our carry or the
@@ -5369,7 +5406,7 @@ void Step1DragSettle()
         Step1DragSelectable(name, g_s1LinesArmed &&
                                   g_thStartPointType == TH_START_POINT_CUSTOM_PRICE);
     }
-    // P-UI-98d: stamp the echo only when the gesture MOVED the handle — a
+    // P-UI-98d: stamp the echo only when the gesture MOVED the handle â€” a
     // jitter-click's phantom gesture must not block its own commit click.
     double settled = ObjectGetDouble(0, name, OBJPROP_PRICE, 0);
     bool s1Moved = (settled > 0.0 && s_s1GrabNamed && name == s_s1GrabName &&
@@ -5379,14 +5416,14 @@ void Step1DragSettle()
     // P-UI-98h: a gesture that MOVED the line is a drag by definition, never a
     // click: the deferred SET a press echo armed dies with it, or the sweeper
     // commits it the moment the button comes up and the handle goes inert right
-    // after a working drag («دیگه نمیشه درگش کرد»). The native channel
+    // after a working drag (Â«Ø¯ÛŒÚ¯Ù‡ Ù†Ù…ÛŒØ´Ù‡ Ø¯Ø±Ú¯Ø´ Ú©Ø±Ø¯Â»). The native channel
     // (OBJECT_DRAG) reaches here too - the claim's own cancel cannot, because
     // that gesture never claimed.
     if(s1Moved) { g_s1SetPending = ""; g_s1SetPendingMs = 0; }
     // P-UI-100b (2026-09-22): A DRAW SETTLES BACK, exactly as the custom price line
     // does. The handle's price is put back where the claim found it and the step
     // factor the press was made under is re-asserted, so a fib or a box drawn from
-    // a rung-1 line leaves the ladder exactly as the user had it — the two lines
+    // a rung-1 line leaves the ladder exactly as the user had it â€” the two lines
     // answer one law, not two.
     if(s_drawNotGrab)
     {
@@ -5407,7 +5444,7 @@ void Step1DragSettle()
     // and it runs AFTER the echo stamp (which reads the grab base it clears).
     Step1GestureStateClear();
     CustomPriceDragFrame(true);   // the gesture's last pixel is painted from the final F
-    // P-UI-224: the settle in one flushed line — the number the echo test read,
+    // P-UI-224: the settle in one flushed line â€” the number the echo test read,
     // whether the gesture MOVED, and the state the click contract will inherit.
     #ifndef BUILD_LITE
     DrawStripDiagEmit("[hs] s1settle row=" + name + " moved=" + IntegerToString(s1Moved ? 1 : 0) +
@@ -5417,45 +5454,45 @@ void Step1DragSettle()
                       " shown=" + IntegerToString(g_s1HandleShown ? 1 : 0));
     #endif
     CustomPriceDragLockOff();     // the view is the user's again (idempotent)
-    // P-UI-45: drop the selection the grab left behind — a SELECTED line is
+    // P-UI-45: drop the selection the grab left behind â€” a SELECTED line is
     // moved by MT4 on every later drag anywhere on the chart. Guarded write.
     if(name != "" && (bool)ObjectGetInteger(0, name, OBJPROP_SELECTED))
         ObjectSetInteger(0, name, OBJPROP_SELECTED, false);
 }
 
 //==============================================================================
-// P-UI-98e — THE STEP-1 HANDLE CARRIES ITSELF (2026-09-22).
+// P-UI-98e â€” THE STEP-1 HANDLE CARRIES ITSELF (2026-09-22).
 //
-// Reported: «الان step اول در هر تایم که درش هستیم قابل درگ کردن نیستش ... در هر
-// تایم همون اولین step که رسم میشه قابل درگ و مثل خط کاستوم ریل تایم باشه بدون
-// بار اضافی». The P-UI-98 gesture handed the movement to MT4's OWN per-object
+// Reported: Â«Ø§Ù„Ø§Ù† step Ø§ÙˆÙ„ Ø¯Ø± Ù‡Ø± ØªØ§ÛŒÙ… Ú©Ù‡ Ø¯Ø±Ø´ Ù‡Ø³ØªÛŒÙ… Ù‚Ø§Ø¨Ù„ Ø¯Ø±Ú¯ Ú©Ø±Ø¯Ù† Ù†ÛŒØ³ØªØ´ ... Ø¯Ø± Ù‡Ø±
+// ØªØ§ÛŒÙ… Ù‡Ù…ÙˆÙ† Ø§ÙˆÙ„ÛŒÙ† step Ú©Ù‡ Ø±Ø³Ù… Ù…ÛŒØ´Ù‡ Ù‚Ø§Ø¨Ù„ Ø¯Ø±Ú¯ Ùˆ Ù…Ø«Ù„ Ø®Ø· Ú©Ø§Ø³ØªÙˆÙ… Ø±ÛŒÙ„ ØªØ§ÛŒÙ… Ø¨Ø§Ø´Ù‡ Ø¨Ø¯ÙˆÙ†
+// Ø¨Ø§Ø± Ø§Ø¶Ø§ÙÛŒÂ». The P-UI-98 gesture handed the movement to MT4's OWN per-object
 // drag (the line's SELECTABLE flag plus OBJECT_DRAG), and that is the half the
-// custom price line ALREADY stopped trusting: P-UI-49c's finding — "MT4's
+// custom price line ALREADY stopped trusting: P-UI-49c's finding â€” "MT4's
 // per-object native drag needs the terminal to grab the object first and several
-// builds never engage it at all" — is exactly why the line carries itself. So
+// builds never engage it at all" â€” is exactly why the line carries itself. So
 // the handle now wears the SAME channel, with the same numbers (the tolerance,
 // CP_DRAG_SLOP, the absolute-off-the-grab carry, the frozen stand-down that
 // keeps our write off a live terminal drag, P-BK-15): the drag no longer depends
 // on a terminal behaviour the project has already measured as unreliable.
 //
 // The math, the icon and the frame budget are the P-UI-98 owners
-// (`Step1LineDragApply` + `CustomPriceDragFrame`), reused, never duplicated —
+// (`Step1LineDragApply` + `CustomPriceDragFrame`), reused, never duplicated â€”
 // this block only decides WHO moves the line and by HOW MUCH. The native channel
 // stays live beside it (the frozen test stands our writes down the moment the
 // terminal moves the line itself), so whichever of the two the build supports,
 // the handle follows the hand.
 //
 // Cost: on a PRESS EDGE one conversion plus two compares, and while the gesture
-// is live the carry's own three reads. The steady state — no gesture — is the
+// is live the carry's own three reads. The steady state â€” no gesture â€” is the
 // one `g_s1OwnActive` compare on a mouse move, inside the block the custom price
 // line already runs.
 //==============================================================================
 
 //==============================================================================
-// P-UI-148 (2026-10-02) — THE ROW THE HAND SEES IS THE LINE'S OWN PRICE.
+// P-UI-148 (2026-10-02) â€” THE ROW THE HAND SEES IS THE LINE'S OWN PRICE.
 //
-// Reported: «وقتی هر کدوم از قرمزها رو درگ میکنم ریل تایم سطوح مثل خود خط
-// کاستوم جابجا نمیشه و وقتی درگ رها بشه سطوح میاد». The ladder followed the hand
+// Reported: Â«ÙˆÙ‚ØªÛŒ Ù‡Ø± Ú©Ø¯ÙˆÙ… Ø§Ø² Ù‚Ø±Ù…Ø²Ù‡Ø§ Ø±Ùˆ Ø¯Ø±Ú¯ Ù…ÛŒÚ©Ù†Ù… Ø±ÛŒÙ„ ØªØ§ÛŒÙ… Ø³Ø·ÙˆØ­ Ù…Ø«Ù„ Ø®ÙˆØ¯ Ø®Ø·
+// Ú©Ø§Ø³ØªÙˆÙ… Ø¬Ø§Ø¨Ø¬Ø§ Ù†Ù…ÛŒØ´Ù‡ Ùˆ ÙˆÙ‚ØªÛŒ Ø¯Ø±Ú¯ Ø±Ù‡Ø§ Ø¨Ø´Ù‡ Ø³Ø·ÙˆØ­ Ù…ÛŒØ§Ø¯Â». The ladder followed the hand
 // per held event only when OUR carry owned the gesture; every other route (the
 // press edge that was missed, the native-only drag waiting to be adopted) asked
 // `Step1HandleUnderCursor`, and that test measured the cursor against the price
@@ -5491,7 +5528,7 @@ double Step1HandleRowPrice(const string name, const double stash)
 // the handle (the two names the face owner already had in hand), so the test never
 // walks the chart. The tolerance is the custom price line's own: the line as DRAWN
 // plus a few pixels, which is what the terminal itself uses. P-UI-98e: the test
-// does NOT ask the armed state — the CLICK contract reaches a SET handle through
+// does NOT ask the armed state â€” the CLICK contract reaches a SET handle through
 // it (that is how a double-click re-arms one), while the DRAG's claim below asks
 // `g_s1LinesArmed` itself. P-UI-148: the two PRICES are the lines' own.
 bool Step1HandleUnderCursor(const int x, const int y, string &handleName)
@@ -5508,7 +5545,7 @@ bool Step1HandleUnderCursor(const int x, const int y, string &handleName)
     // 7 px), not the 1 px line under it. The old gate (width + 4 = 5 px)
     // rejected a press on the icon's own rim, and the press edge has already
     // carried the cursor a few px past the press point by the time this test
-    // runs - «راحت درگ نمیشه کردنش». The custom price line still wins any
+    // runs - Â«Ø±Ø§Ø­Øª Ø¯Ø±Ú¯ Ù†Ù…ÛŒØ´Ù‡ Ú©Ø±Ø¯Ù†Ø´Â». The custom price line still wins any
     // tie (its claim runs first, `!onCustomLine`), so the wider rim cannot
     // steal that gesture.
     int tolPx = HANDSET_HANDLE_HALF + (int)inpCustomPriceLevelWidth + 3;
@@ -5536,9 +5573,9 @@ bool Step1HandleUnderCursor(const int x, const int y, string &handleName)
 }
 
 //==============================================================================
-// P-UI-98i — THE STEP-1 HANDLE DRAGS LIKE THE CUSTOM PRICE LINE (2026-09-22).
+// P-UI-98i â€” THE STEP-1 HANDLE DRAGS LIKE THE CUSTOM PRICE LINE (2026-09-22).
 //
-// Reported: «همون step درگ میشه ... روان درگ نمیشه هی قطع میشه». Three
+// Reported: Â«Ù‡Ù…ÙˆÙ† step Ø¯Ø±Ú¯ Ù…ÛŒØ´Ù‡ ... Ø±ÙˆØ§Ù† Ø¯Ø±Ú¯ Ù†Ù…ÛŒØ´Ù‡ Ù‡ÛŒ Ù‚Ø·Ø¹ Ù…ÛŒØ´Ù‡Â». Three
 // asymmetries with the custom-price channel made the handle harder to grab
 // and easier to lose mid-gesture than the line beside it:
 //
@@ -5610,8 +5647,8 @@ bool Step1HandleOwnClaim(const string handle, const int x, const int y)
     // P-UI-224 (2026-11-01): AND THE ASK IS SPENT BY THE CLICK THAT ENDS THIS
     // PRESS. This write is a REVEAL, and the release's own click reads the same
     // latch to decide "the user has asked, so this click is a SET". It did: one
-    // click revealed the pair and 300 ms later `HandsetClickSweep` SET it — the
-    // circles parked, the claim refused, «فعال شدنش اینقدر سخت». One press, one
+    // click revealed the pair and 300 ms later `HandsetClickSweep` SET it â€” the
+    // circles parked, the claim refused, Â«ÙØ¹Ø§Ù„ Ø´Ø¯Ù†Ø´ Ø§ÛŒÙ†Ù‚Ø¯Ø± Ø³Ø®ØªÂ». One press, one
     // meaning (P-UI-130's opener window, declared in GlobalVariables).
     if(!g_s1HandleShown) g_s1PressRevealed = true;
     g_s1HandleShown = true;
@@ -5619,7 +5656,7 @@ bool Step1HandleOwnClaim(const string handle, const int x, const int y)
     // P-UI-98h: a hand on the line CANCELS any pending SET - the press echo of
     // THIS press may have armed one (OBJECT_CLICK arrives on the press), and
     // the sweeper would commit it the moment the button comes up, i.e. right
-    // after a drag that worked («دیگه درگ نمیشه»).
+    // after a drag that worked (Â«Ø¯ÛŒÚ¯Ù‡ Ø¯Ø±Ú¯ Ù†Ù…ÛŒØ´Ù‡Â»).
     g_s1SetPending = "";
     g_s1SetPendingMs = 0;
     g_s1OwnGrabY = y;
@@ -5636,7 +5673,7 @@ bool Step1HandleOwnClaim(const string handle, const int x, const int y)
     // moment the gesture is provably ours): the terminal arms its own per-object
     // drag at the PRESS and re-arms it on every paint while SELECTABLE sits on the
     // object, so a gesture that means to own the movement must take the flag off
-    // first or the two drags fight - «سریع قطع میشه».
+    // first or the two drags fight - Â«Ø³Ø±ÛŒØ¹ Ù‚Ø·Ø¹ Ù…ÛŒØ´Ù‡Â».
     g_s1OwnBorrowed = true;
     Step1DragSelectable(handle, false);
     // the face: MT4's own selection is what a grabbed line looks like. Written
@@ -5718,17 +5755,17 @@ void Step1HandleOwnDragMove(const int x, const int y)
 }
 
 //==============================================================================
-// P-UI-98e — THE CLICK CONTRACT, AND WHY IT CANNOT LIVE ON ONE EVENT.
+// P-UI-98e â€” THE CLICK CONTRACT, AND WHY IT CANNOT LIVE ON ONE EVENT.
 //
-// User order: «خط کاستوم پرایس و خط step اول وقتی بعد جابجایی روش کلیک شد ست
-// نهایی بشه و با دبل کلیک فعال بشه تا زمانی که ست نهایی نشده آزادانه درگ بشه».
+// User order: Â«Ø®Ø· Ú©Ø§Ø³ØªÙˆÙ… Ù¾Ø±Ø§ÛŒØ³ Ùˆ Ø®Ø· step Ø§ÙˆÙ„ ÙˆÙ‚ØªÛŒ Ø¨Ø¹Ø¯ Ø¬Ø§Ø¨Ø¬Ø§ÛŒÛŒ Ø±ÙˆØ´ Ú©Ù„ÛŒÚ© Ø´Ø¯ Ø³Øª
+// Ù†Ù‡Ø§ÛŒÛŒ Ø¨Ø´Ù‡ Ùˆ Ø¨Ø§ Ø¯Ø¨Ù„ Ú©Ù„ÛŒÚ© ÙØ¹Ø§Ù„ Ø¨Ø´Ù‡ ØªØ§ Ø²Ù…Ø§Ù†ÛŒ Ú©Ù‡ Ø³Øª Ù†Ù‡Ø§ÛŒÛŒ Ù†Ø´Ø¯Ù‡ Ø¢Ø²Ø§Ø¯Ø§Ù†Ù‡ Ø¯Ø±Ú¯ Ø¨Ø´Ù‡Â».
 // The handle's click used to arrive ONLY through MT4's own `OBJECT_CLICK` on the
-// HLINE — the very hit test whose failure is why the drag needed an own channel
+// HLINE â€” the very hit test whose failure is why the drag needed an own channel
 // (`P-UI-49c`), and a 15 px bitmap icon sits exactly where the user clicks. Two
 // more measured MT4 facts narrow the door further: a motionless press/release
 // emits no MOUSE_MOVE at all (P-BK-03, the leg meter's P-LM-13 trap), so the
-// release latch can miss a still click entirely. So the click is ONE owner —
-// `Step1HandleClickAt` — reached from THREE edges:
+// release latch can miss a still click entirely. So the click is ONE owner â€”
+// `Step1HandleClickAt` â€” reached from THREE edges:
 //   * our own press/release pair on the mouse stream (row + travel, below),
 //   * `Step1ClickFinalize` from `CHARTEVENT_CLICK` (the button-up that carries
 //     no move), and
@@ -5737,13 +5774,13 @@ void Step1HandleOwnDragMove(const int x, const int y)
 // twin is dropped inside one short window, so a double-click can never be read
 // as two singles (or a single as a double) because of the transport.
 //==============================================================================
-// (the contract's state lives in GlobalVariables — the heal above has to consume
+// (the contract's state lives in GlobalVariables â€” the heal above has to consume
 // a lost press, and it is defined a hundred lines before this block.)
 
 // THE click. `name` is the rung-1 line the click landed on; the armed state is
 // read as it is NOW, so a click on a SET handle RE-ARMS it - ONE click (P-UI-225:
 // it used to need a double, on a row whose circles are parked, which is the
-// «شانسی» in «باید دابل کلیک بکنم اونم شانسی بگیره فعال بشه»).
+// Â«Ø´Ø§Ù†Ø³ÛŒÂ» in Â«Ø¨Ø§ÛŒØ¯ Ø¯Ø§Ø¨Ù„ Ú©Ù„ÛŒÚ© Ø¨Ú©Ù†Ù… Ø§ÙˆÙ†Ù… Ø´Ø§Ù†Ø³ÛŒ Ø¨Ú¯ÛŒØ±Ù‡ ÙØ¹Ø§Ù„ Ø¨Ø´Ù‡Â»).
 void Step1HandleClickAt(const string name)
 {
     if(name == "") return;
@@ -5768,15 +5805,15 @@ void Step1HandleClickAt(const string name)
     g_s1ClickLastMs = now;
     if(dbl)
     {
-        // the second click CANCELS the pending SET - «با دبل کلیک فعال بشه ... و
-        // ست نهایی بشه»: a double never sets on its first click.
+        // the second click CANCELS the pending SET - Â«Ø¨Ø§ Ø¯Ø¨Ù„ Ú©Ù„ÛŒÚ© ÙØ¹Ø§Ù„ Ø¨Ø´Ù‡ ... Ùˆ
+        // Ø³Øª Ù†Ù‡Ø§ÛŒÛŒ Ø¨Ø´Ù‡Â»: a double never sets on its first click.
         g_s1SetPending = "";
         g_s1SetPendingMs = 0;
         return;
     }
     // P-UI-98g: THE FIRST CLICK SHOWS THE RED CIRCLES. The pair is armed from the
     // placement on (armed = the line answers a grab), but its icon is the answer
-    // to a click — «فقط وقتی روش کلیک کردیم دایره ها بیاد برای درگ کردن» — and
+    // to a click â€” Â«ÙÙ‚Ø· ÙˆÙ‚ØªÛŒ Ø±ÙˆØ´ Ú©Ù„ÛŒÚ© Ú©Ø±Ø¯ÛŒÙ… Ø¯Ø§ÛŒØ±Ù‡ Ù‡Ø§ Ø¨ÛŒØ§Ø¯ Ø¨Ø±Ø§ÛŒ Ø¯Ø±Ú¯ Ú©Ø±Ø¯Ù†Â» â€” and
     // that click must not be spent setting a line the user has not touched yet.
     if(!g_s1HandleShown)
     {
@@ -5827,22 +5864,22 @@ void Step1HandleClickAt(const string name)
 // click path's sibling, and when it never arrives (the same P-BK-03 fact) the
 // gesture stayed LIVE: the render kept skipping the line's writes, the borrowed
 // draggable flag stayed off, and BOTH hand-set claims refused the next press until
-// the 1.5 s heal — «جابجا میشه بعد دیگه نمیشه درگش کرد». So the finalize settles a
+// the 1.5 s heal â€” Â«Ø¬Ø§Ø¨Ø¬Ø§ Ù…ÛŒØ´Ù‡ Ø¨Ø¹Ø¯ Ø¯ÛŒÚ¯Ù‡ Ù†Ù…ÛŒØ´Ù‡ Ø¯Ø±Ú¯Ø´ Ú©Ø±Ø¯Â». So the finalize settles a
 // live gesture first, and only asks the click question afterwards - and a gesture
 // that WROTE a price is a drag by definition, never a click.
 void Step1ClickFinalize()
 {
     // P-UI-98h: A CLICK CAN BE DELIVERED ON THE PRESS - the measured MT4 fact
-    // this codebase already knows from the panels (P-UI-49b / P-UI-73: «one of
+    // this codebase already knows from the panels (P-UI-49b / P-UI-73: Â«one of
     // those two is delivered on the PRESS that grabs a selectable object ...
     // the drag engaged and died immediately ... which is why it feels
-    // random»). Every line below CONSUMES the row and reads the gesture as
+    // randomÂ»). Every line below CONSUMES the row and reads the gesture as
     // over, so running it on that press echo settled the gesture the very
     // press had just claimed - the handle stopped following mid-drag - and,
     // because the gesture has not travelled a point yet, armed its deferred
     // SET against the line still under the hand: ~300 ms later the sweeper
-    // committed it and no claim could start any more («هی قطع میشه موقع درگ
-    // کردن», «راحت درگ نمیشه کردنش»). The witness is the project's ONE
+    // committed it and no claim could start any more (Â«Ù‡ÛŒ Ù‚Ø·Ø¹ Ù…ÛŒØ´Ù‡ Ù…ÙˆÙ‚Ø¹ Ø¯Ø±Ú¯
+    // Ú©Ø±Ø¯Ù†Â», Â«Ø±Ø§Ø­Øª Ø¯Ø±Ú¯ Ù†Ù…ÛŒØ´Ù‡ Ú©Ø±Ø¯Ù†Ø´Â»). The witness is the project's ONE
     // button probe (P-UI-73): button still DOWN = this is the press's own
     // echo - touch NOTHING, and keep the row armed for the real release (the
     // button-up mouse move, or the click that follows it).
@@ -5860,7 +5897,7 @@ void Step1ClickFinalize()
 }
 
 //+------------------------------------------------------------------+
-//| P-UI-93 — ONE OWNER FOR THE WHOLE F TRANSITION.                    |
+//| P-UI-93 â€” ONE OWNER FOR THE WHOLE F TRANSITION.                    |
 //|                                                                    |
 //| The F key used to own this body inline, which is exactly why no     |
 //| other surface could reach it: the panel's family rows had no way to  |
@@ -5871,7 +5908,7 @@ void Step1ClickFinalize()
 //| `hide` is the TARGET state, never a delta. The caller reads          |
 //| IsIndicatorHidden() and inverts, so the state keeps exactly ONE      |
 //| writer (SetIndicatorHiddenState) and ONE reader (IsIndicatorHidden) - |
-//| the two cannot drift, which is what «همه رو هماهنگ کن» asks for.      |
+//| the two cannot drift, which is what Â«Ù‡Ù…Ù‡ Ø±Ùˆ Ù‡Ù…Ø§Ù‡Ù†Ú¯ Ú©Ù†Â» asks for.      |
 //|                                                                    |
 //| Returns the touched count from the show branch (-2 on the hide       |
 //| branch, -1 when the cold-cache legacy scan ran) so the caller can    |
@@ -5915,7 +5952,7 @@ int ApplyHideAllState(const bool hide)
         ResetHideAllState();
         // P-PERF-31: same decision tree the chart scan always had (ATR
         // state, trigger state, lines state), now over the object
-        // cache — zero ObjectName calls, probes only for families the
+        // cache â€” zero ObjectName calls, probes only for families the
         // names cannot decide. Legacy scan only on a cold cache.
         // P-PERF-41: the zone family switch is the FIFTH input. Without it
         // this branch repainted every zone rectangle OBJ_ALL_PERIODS - i.e.
@@ -5927,8 +5964,8 @@ int ApplyHideAllState(const bool hide)
         // writer already carries `IsIndicatorHidden()` as one of its terms
         // (LabelFunctions / LevelPipeline / ObjectFunctions / UtilityFunctions
         // all read it), and this branch sets g_redrawTHLevelsNeeded below.
-        // That shared term is also the answer to «چرا روی بقیه لیبلها تاثیر
-        // میزاره»: the F mute is the ONE master the labels, the zones and the
+        // That shared term is also the answer to Â«Ú†Ø±Ø§ Ø±ÙˆÛŒ Ø¨Ù‚ÛŒÙ‡ Ù„ÛŒØ¨Ù„Ù‡Ø§ ØªØ§Ø«ÛŒØ±
+        // Ù…ÛŒØ²Ø§Ø±Ù‡Â»: the F mute is the ONE master the labels, the zones and the
         // level writer all answer to, by design.
         bool atrShouldShowF = (g_atrLabelsVisible && inpShowATRLabels);
         int shownTouched = VisibilityShowAllCached(atrShouldShowF, inpShowATRTargets,
@@ -5957,14 +5994,14 @@ int ApplyHideAllState(const bool hide)
         // names, and this branch's only zone input is the FAMILY switch), so it
         // would un-mask a family whose overlay is OFF. Asking the family's own walk
         // LAST, in this same event, closes that corner for every band the CACHE
-        // knows — including bands outside this frame's culled list, which no render
+        // knows â€” including bands outside this frame's culled list, which no render
         // would re-decide (P-VIEW-01's rule). The delete this replaced used to be
         // the only thing keeping that corner shut.
         int trigSeen = 0;
         TriggerFamilyWalk(g_triggerLevelsEnabled, trigSeen);
         ShowAllDrawingFamilies();   // P-UI-160b: the show half (CustomPrice owns both ends)
     }
-    // P-PERF-02: masks written directly above → every stored mask is now
+    // P-PERF-02: masks written directly above â†’ every stored mask is now
     // stale; the guarded writers must re-assert once on the next frame.
     BumpTfEpoch();
     g_redrawTHLevelsNeeded = true;
@@ -5976,7 +6013,7 @@ int ApplyHideAllState(const bool hide)
 }
 
 //+------------------------------------------------------------------+
-//| P-UI-93 — THE ONE WAY A CONTROL SURFACE RELEASES THE F MUTE.      |
+//| P-UI-93 â€” THE ONE WAY A CONTROL SURFACE RELEASES THE F MUTE.      |
 //|                                                                   |
 //| The F key and every family light / family row now answer the SAME  |
 //| question (is this family painted?), so a press on a control that   |
@@ -6043,16 +6080,16 @@ void RoutCustomPriceGesture(const int id, const long &lparam, const double &dpar
         // P-UI-224: a NEW press opens a new opener window - the reveal the
         // previous press spent cannot answer this one (P-UI-130's disarm).
         if(pressEdge) g_s1PressRevealed = false;
-        // P-UI-99 (2026-09-21): THE HOLD IS RETIRED — THE CLAIM IS IMMEDIATE.
-        // User order: «اون هولد از خط کاستوم پرایس بردار به جاش سلکت و انسلاکت
-        // شو درست کن که کاربر راحت باشه و همچنین کلیک شو بقیه ابجکت ها در حین
-        // درگ کردن روش ندزده». The P-UI-97 hold-to-arm (a 500 ms beat the press
+        // P-UI-99 (2026-09-21): THE HOLD IS RETIRED â€” THE CLAIM IS IMMEDIATE.
+        // User order: Â«Ø§ÙˆÙ† Ù‡ÙˆÙ„Ø¯ Ø§Ø² Ø®Ø· Ú©Ø§Ø³ØªÙˆÙ… Ù¾Ø±Ø§ÛŒØ³ Ø¨Ø±Ø¯Ø§Ø± Ø¨Ù‡ Ø¬Ø§Ø´ Ø³Ù„Ú©Øª Ùˆ Ø§Ù†Ø³Ù„Ø§Ú©Øª
+        // Ø´Ùˆ Ø¯Ø±Ø³Øª Ú©Ù† Ú©Ù‡ Ú©Ø§Ø±Ø¨Ø± Ø±Ø§Ø­Øª Ø¨Ø§Ø´Ù‡ Ùˆ Ù‡Ù…Ú†Ù†ÛŒÙ† Ú©Ù„ÛŒÚ© Ø´Ùˆ Ø¨Ù‚ÛŒÙ‡ Ø§Ø¨Ø¬Ú©Øª Ù‡Ø§ Ø¯Ø± Ø­ÛŒÙ†
+        // Ø¯Ø±Ú¯ Ú©Ø±Ø¯Ù† Ø±ÙˆØ´ Ù†Ø¯Ø²Ø¯Ù‡Â». The P-UI-97 hold-to-arm (a 500 ms beat the press
         // had to outlast before the drag engaged) is gone: a press on the line
         // claims the gesture the way every other chart object does. The comfort
         // the user asked for lives in the pair the hold used to stand between:
-        //   * SELECT — the claim selects the line (P-UI-49d's guarded write), so
+        //   * SELECT â€” the claim selects the line (P-UI-49d's guarded write), so
         //     a grab shows its face, and a plain click selects natively;
-        //   * DESELECT — the selection is dropped at THIS gesture's button-up
+        //   * DESELECT â€” the selection is dropped at THIS gesture's button-up
         //     (the deferred latch below), and a STALE one is drained by arming
         //     the same latch on every foreign press - which is the "while I drag
         //     the other objects the line must not come along" half: a selection
@@ -6067,7 +6104,7 @@ void RoutCustomPriceGesture(const int id, const long &lparam, const double &dpar
             // P-UI-224 (2026-11-01): THE PRESS THAT CANNOT EVEN ASK. Two live
             // gesture flags gate the whole claim block below, so a STUCK one
             // refuses every press (the red circle's and the green line's alike)
-            // until the 1.5 s heal — «باید چندبار تلاش کنم تا یکیش بگیره». One
+            // until the 1.5 s heal â€” Â«Ø¨Ø§ÛŒØ¯ Ú†Ù†Ø¯Ø¨Ø§Ø± ØªÙ„Ø§Ø´ Ú©Ù†Ù… ØªØ§ ÛŒÚ©ÛŒØ´ Ø¨Ú¯ÛŒØ±Ù‡Â». One
             // flushed line per press edge names it, through the diag channel and
             // never `Print` (P-DRAW-126: the journal is a RAM buffer).
             #ifndef BUILD_LITE
@@ -6098,8 +6135,8 @@ void RoutCustomPriceGesture(const int id, const long &lparam, const double &dpar
             // price line owns the gesture (one cursor, one gesture).
             // P-UI-148 (2026-10-02): AND THE TERMINAL'S OWN HOLD IS A SECOND
             // OPINION, because the row test alone is not enough on the build this
-            // was reported on («ریل تایم سطوح مثل خود خط کاستوم جابجا نمیشه ...
-            // وقتی درگ رها بشه سطوح میاد»): the terminal moves the line itself and
+            // was reported on (Â«Ø±ÛŒÙ„ ØªØ§ÛŒÙ… Ø³Ø·ÙˆØ­ Ù…Ø«Ù„ Ø®ÙˆØ¯ Ø®Ø· Ú©Ø§Ø³ØªÙˆÙ… Ø¬Ø§Ø¨Ø¬Ø§ Ù†Ù…ÛŒØ´Ù‡ ...
+            // ÙˆÙ‚ØªÛŒ Ø¯Ø±Ú¯ Ø±Ù‡Ø§ Ø¨Ø´Ù‡ Ø³Ø·ÙˆØ­ Ù…ÛŒØ§Ø¯Â»): the terminal moves the line itself and
             // reports nothing per step, so between two reports the cursor has
             // already travelled off the row the test last read - the adoption
             // refused, `g_s1OwnActive` stayed false, `Step1HandleOwnDragMove`
@@ -6129,23 +6166,23 @@ void RoutCustomPriceGesture(const int id, const long &lparam, const double &dpar
                     (pressEdge || (g_customPriceLineCreated &&
                      (bool)ObjectGetInteger(0, g_customPriceHorizontalLineName, OBJPROP_SELECTED))))
             {
-                // P-PERF-157d (2026-10-29) — THE CLAIM'S HIT TESTS ARE THE
+                // P-PERF-157d (2026-10-29) â€” THE CLAIM'S HIT TESTS ARE THE
                 // PRESS'S, NOT THE STREAM'S. MEASURED on the live MT5 chart:
                 // `[mvus] total=9..11 ind=9..11` on a plain move and 15..48
-                // held, with knot/ray/abcd/leg all 0 — the residual was this
+                // held, with knot/ray/abcd/leg all 0 â€” the residual was this
                 // block. It ran its whole pixel test set (CustomPriceGrabAt,
                 // Step1HandleUnderCursor twice, Step1NearerThanCustom, the
                 // selection guard: ~20 terminal round trips) on EVERY held
                 // move, including the ones where the press had provably
                 // landed elsewhere (a TH3 point, a box, a path, a ray). A
                 // claim can only be BORN on the press edge or from the
-                // terminal's own grab (P-UI-98i's second opinion) — both are
+                // terminal's own grab (P-UI-98i's second opinion) â€” both are
                 // already the two terms of the claim below, and the gate now
                 // says so. The adoption branch above still owns a native
                 // handle drag (`g_s1DragLive`), and a missed edge is still
                 // answered on the edge's own move, so nothing lost a path.
                 // P-UI-98e: the step-1 handle's claim comes FIRST at the press
-                // edge — a press on its row belongs to it, and `s1Claimed` is the
+                // edge â€” a press on its row belongs to it, and `s1Claimed` is the
                 // one term the custom-price claim below yields to. The ROW is
                 // recorded for the click contract whether or not the claim takes
                 // it: the DRAG needs the armed state, the CLICK does not (a SET
@@ -6153,8 +6190,8 @@ void RoutCustomPriceGesture(const int id, const long &lparam, const double &dpar
                 // P-UI-98e: A PRESS ON THE CUSTOM PRICE LINE IS NOT OURS - with the
                 // P-UI-98i reading: NEAREST WINS. The step-1 claim runs FIRST, so
                 // without a yield the gesture the user aimed at the LINE re-steps
-                // the ladder instead («میخوام خط کاستوم پرایس جابجا بکنم ... و step
-                // جابجا میشن»). A press clearly on the line stays the line's; a
+                // the ladder instead (Â«Ù…ÛŒØ®ÙˆØ§Ù… Ø®Ø· Ú©Ø§Ø³ØªÙˆÙ… Ù¾Ø±Ø§ÛŒØ³ Ø¬Ø§Ø¨Ø¬Ø§ Ø¨Ú©Ù†Ù… ... Ùˆ step
+                // Ø¬Ø§Ø¨Ø¬Ø§ Ù…ÛŒØ´Ù†Â»). A press clearly on the line stays the line's; a
                 // press nearer the handle's own row belongs to the handle even
                 // when the line's tolerance also covers it (a coarse chart puts
                 // both within a few pixels). An exact tie stays with the line.
@@ -6178,7 +6215,7 @@ void RoutCustomPriceGesture(const int id, const long &lparam, const double &dpar
                 // priority - a press on it is never adopted).
                 //
                 // P-UI-150 (2026-10-02): AND ON THE PRESS EDGE TOO. User order:
-                // «دقیقا مثل خود خط کاستوم پرایس باشه نحوه درگ کردنش». The line's claim
+                // Â«Ø¯Ù‚ÛŒÙ‚Ø§ Ù…Ø«Ù„ Ø®ÙˆØ¯ Ø®Ø· Ú©Ø§Ø³ØªÙˆÙ… Ù¾Ø±Ø§ÛŒØ³ Ø¨Ø§Ø´Ù‡ Ù†Ø­ÙˆÙ‡ Ø¯Ø±Ú¯ Ú©Ø±Ø¯Ù†Ø´Â». The line's claim
                 // is `(pressEdge && (terminalGrab || pixelHit)) || (terminalGrab &&
                 // atLineNow)`: MT4's own hold counts ON the edge as well as past it,
                 // and that second term is what makes the line's drag survive a build
@@ -6244,14 +6281,14 @@ void RoutCustomPriceGesture(const int id, const long &lparam, const double &dpar
                     g_cpClickArmed = true;
                     g_cpClickY = (int)dparam;
                 }
-                // P-UI-98d: the claim asks the ARMED state first — a set line is
+                // P-UI-98d: the claim asks the ARMED state first â€” a set line is
                 // inert; nothing may grab it, not even our own pixel test.
                 // P-UI-100b: AND IT ASKS WHETHER THE PRESS IS ALREADY A DRAW. A
                 // foreign object that appeared inside the witness window means the
                 // terminal is drawing something (its own tool owns this press),
                 // and the pixel test cannot tell that from a grab: both are a press
                 // on the line followed by a drag. Refusing here is what makes the
-                // draw cost NOTHING — no claim, no selection, no carry, so the line
+                // draw cost NOTHING â€” no claim, no selection, no carry, so the line
                 // never moves and there is nothing to put back. The CLICK rows above
                 // are deliberately NOT gated by it: a SET line's double-click to
                 // re-arm is not a draw and must keep working.
@@ -6260,7 +6297,7 @@ void RoutCustomPriceGesture(const int id, const long &lparam, const double &dpar
                 {
                     g_customPriceLineDragging = true;
                     g_customPriceDragOwn = true;
-                    // P-UI-98g: a hand on the LINE is the request for its circle —
+                    // P-UI-98g: a hand on the LINE is the request for its circle â€”
                     // the same reading the step-1 claim uses (see there).
                     g_cpHandleShown = true;
                     CustomPriceMarkerSync();
@@ -6319,13 +6356,13 @@ void RoutCustomPriceGesture(const int id, const long &lparam, const double &dpar
                     // Deferring costs one bool store and keeps the promise: the
                     // latch is drained at the button-up by the one clear owner.
                     g_customPriceNativeDrag = true;
-                    // P-UI-100 (2026-09-22): AND THE CLEAR IS ALSO WRITTEN HERE —
+                    // P-UI-100 (2026-09-22): AND THE CLEAR IS ALSO WRITTEN HERE â€”
                     // everywhere it cannot touch a grab.
                     //
                     // Deferring is only needed for the one press that might BE a
-                    // grab of this line (P-UI-51's lesson). Every other press —
+                    // grab of this line (P-UI-51's lesson). Every other press â€”
                     // a pan, a panel, a box, MT4's own fib or rectangle drawn from
-                    // somewhere else — has already been answered by the hit test
+                    // somewhere else â€” has already been answered by the hit test
                     // above, and MT4 will carry the line through that whole gesture
                     // if it is still selected (the law P-UI-45/P-BK-26 measured).
                     // The witness is the SAME test the claim uses, with the same
@@ -6336,8 +6373,8 @@ void RoutCustomPriceGesture(const int id, const long &lparam, const double &dpar
                                       CustomPriceGrabAt((int)lparam, (int)dparam));
                     if(!onLineNow) HandLinesSelectionGuard();
                 }
-                // P-UI-224: THE PRESS IN ONE LINE — every gate that decides it
-                // and the numbers they were tested against. «فعال شدنش سخت است»
+                // P-UI-224: THE PRESS IN ONE LINE â€” every gate that decides it
+                // and the numbers they were tested against. Â«ÙØ¹Ø§Ù„ Ø´Ø¯Ù†Ø´ Ø³Ø®Øª Ø§Ø³ØªÂ»
                 // is a question about a NUMBER (which gate said no), and this is
                 // that number, on the FLUSHED channel (never Print: P-DRAW-126).
                 #ifndef BUILD_LITE
@@ -6422,7 +6459,7 @@ void RoutCustomPriceGesture(const int id, const long &lparam, const double &dpar
             // MT4 on every LATER drag anywhere on the chart, which is what made it
             // fight the panels, the cards and the BaseKnot boxes. One bool read per
             // mouse-move; the clear runs once per gesture, through its one owner.
-            // P-UI-99: the hold is gone — nothing to disarm here. The step-1
+            // P-UI-99: the hold is gone â€” nothing to disarm here. The step-1
             // handle's gesture still ends at this latch: forced frame, deselect,
             // the view handed back. The custom-price flags below belong to a
             // different gesture and stay alone.
@@ -6431,7 +6468,7 @@ void RoutCustomPriceGesture(const int id, const long &lparam, const double &dpar
             // and asking after the settle would always answer "no".
             bool s1Wrote = (g_s1OwnLastWrite > 0.0);
             if(g_s1DragLive) Step1DragSettle();
-            // P-UI-98e: the OTHER half of the click contract — the button-up that
+            // P-UI-98e: the OTHER half of the click contract â€” the button-up that
             // ends a press which never TRAVELLED is a click on the handle, and the
             // row the press edge recorded names it. A press that travelled is a
             // drag (its settle already answered), and a motionless release that
@@ -6494,19 +6531,19 @@ void RoutCustomPriceGesture(const int id, const long &lparam, const double &dpar
                 // persists, so the frame's own resolver (P-UI-56) now answers with the
                 // SAME price the anchor holds: its `priceMoved` branch can no longer
                 // overwrite the gesture's result with an older key. That overwrite WAS
-                // «وقتی خط را رها میکنم سطوح از یک جای دیگه رسم میشن» - the carry
+                // Â«ÙˆÙ‚ØªÛŒ Ø®Ø· Ø±Ø§ Ø±Ù‡Ø§ Ù…ÛŒÚ©Ù†Ù… Ø³Ø·ÙˆØ­ Ø§Ø² ÛŒÚ© Ø¬Ø§ÛŒ Ø¯ÛŒÚ¯Ù‡ Ø±Ø³Ù… Ù…ÛŒØ´Ù†Â» - the carry
                 // channel never persisted, so the key held a pre-gesture price and the
                 // settle rebuilt the whole ladder there.
                 double settledPrice = ObjectGetDouble(0, g_customPriceHorizontalLineName, OBJPROP_PRICE, 0);
                 // P-UI-100b (2026-09-22): A DRAW IS NOT A DRAG, AND IT SETTLES BACK.
                 //
                 // This claim turned out to be the anchor of a DRAW the terminal was
-                // performing (a fib, a rectangle — the OBJECT_CREATE detector saw the
+                // performing (a fib, a rectangle â€” the OBJECT_CREATE detector saw the
                 // object it made): the price under `settledPrice` is where the DRAW
                 // ended, not where the user put the line, and every level derived from
-                // it would move with it («کاستوم پرایس جابجا میشه»). The gesture is
-                // rolled back to the price the grab found — the same number the claim
-                // latched before it touched anything — through the one writer, which
+                // it would move with it (Â«Ú©Ø§Ø³ØªÙˆÙ… Ù¾Ø±Ø§ÛŒØ³ Ø¬Ø§Ø¨Ø¬Ø§ Ù…ÛŒØ´Ù‡Â»). The gesture is
+                // rolled back to the price the grab found â€” the same number the claim
+                // latched before it touched anything â€” through the one writer, which
                 // re-anchors it, drops the selection the claim made and repaints.
                 // The flag is cleared HERE, at the one place a claim ends, so a stale
                 // one can never reach the next gesture.
@@ -6526,7 +6563,7 @@ void RoutCustomPriceGesture(const int id, const long &lparam, const double &dpar
                     CustomPriceDragAnchorSet(settledPrice);
                     CustomPriceDragFrame(true);   // force: the gesture's last pixel is always painted
                     CustomPriceMarkerSync();      // P-UI-98d: the dot settles with the line
-                    // P-UI-98d: stamp the echo — the OBJECT_CLICK MT4 reports at
+                    // P-UI-98d: stamp the echo â€” the OBJECT_CLICK MT4 reports at
                     // the end of this drag must not set the line the user just
                     // moved (the click that commits is a deliberate one later).
                     g_cpJustDraggedMs = GetTickCount();
@@ -6543,15 +6580,15 @@ void RoutCustomPriceGesture(const int id, const long &lparam, const double &dpar
                 // owed to; nothing touches the line while it is being dragged.
                 UpdateCustomPriceTooltip();
                 }   // P-UI-100b: end of the "this gesture really moved the line" half
-                // P-UI-224 (2026-11-01) — THE GRAB BASE IS SPENT HERE, AND HERE ONLY.
+                // P-UI-224 (2026-11-01) â€” THE GRAB BASE IS SPENT HERE, AND HERE ONLY.
                 //
                 // `s_ownGrabPrice` is read twice above (the draw's rollback and the
                 // settle's echo test), so the clear comes after both. It used to be
                 // written at every claim and never cleared: `CustomPriceForeignDrawSeen`
                 // rolls the line back to it on ANY foreign OBJECT_CREATE and opens the
-                // 600 ms window that refuses every grab — so the next box or fib the
+                // 600 ms window that refuses every grab â€” so the next box or fib the
                 // user drew teleported the line to a price from a gesture that ended
-                // hours ago («چندبار تلاش میکنم تا یکیش بگیره»). Zero cost per frame.
+                // hours ago (Â«Ú†Ù†Ø¯Ø¨Ø§Ø± ØªÙ„Ø§Ø´ Ù…ÛŒÚ©Ù†Ù… ØªØ§ ÛŒÚ©ÛŒØ´ Ø¨Ú¯ÛŒØ±Ù‡Â»). Zero cost per frame.
                 #ifndef BUILD_LITE
                 DrawStripDiagEmit("[hs] cpsettle grab=" + DoubleToString(s_ownGrabPrice, _Digits) +
                                   " line=" + DoubleToString(settledPrice, _Digits) +
@@ -6593,7 +6630,7 @@ bool AnyStripTextFieldFocused()
 }
 #endif
 
-//--- P-DIAG-162 (2026-10-23, temporary — remove with the lag fix): the
+//--- P-DIAG-162 (2026-10-23, temporary â€” remove with the lag fix): the
 //--- indicator half of a MOUSE_MOVE is four owners and the ms ledger can only
 //--- say "indicator=47ms", which is three ticks of noise. These are microsecond
 //--- stamps, written where each owner is called and read by the entry's own
@@ -6601,13 +6638,13 @@ bool AnyStripTextFieldFocused()
 static uint s_usKnot = 0;
 static uint s_usRay  = 0;
 // P-DIAG-163 (2026-10-24): the leg ruler and the TH3 pattern tool were the two
-// remaining owners inside `ind=` — the user's «حس سنگینی» needs an owner, not a
+// remaining owners inside `ind=` â€” the user's Â«Ø­Ø³ Ø³Ù†Ú¯ÛŒÙ†ÛŒÂ» needs an owner, not a
 // guess. Same pattern, same removal condition: gone with the lag fix.
 static uint s_usLeg  = 0;
 static uint s_usAbcd = 0;
 // P-DIAG-164 (2026-10-29): the RESIDUAL of `ind=` is what the three drag
 // reports share. With knot/ray/abcd/leg all reading 0 the live log still
-// carried `[mvus] total=9..11 ind=9..11` on a plain move and 15..48 held —
+// carried `[mvus] total=9..11 ind=9..11` on a plain move and 15..48 held â€”
 // i.e. an owner inside the router that none of the four stamps covered. The
 // only always-on callers left are the handset ride (markers + click sweep)
 // and the custom-price gesture stream, so they get a stamp each. Remove with
@@ -6652,9 +6689,9 @@ void OnChartEventHandler(const int id, const long &lparam, const double &dparam,
     // A gesture of ours never creates a chart object; the terminal's own drawing
     // tools (a fib, a rectangle, a trend line) always do. An object that is NOT
     // ours, appearing while a hand-set line's gesture is live, is therefore the
-    // one proof that the press which started it was a DRAW and not a grab — the
-    // question the press edge itself cannot answer («وقتی فیو یا باکس از همون محل
-//--- P-UI-142: the arbiter's ONE writer + its census — the terminal's own voice is the only
+    // one proof that the press which started it was a DRAW and not a grab â€” the
+    // question the press edge itself cannot answer (Â«ÙˆÙ‚ØªÛŒ ÙÛŒÙˆ ÛŒØ§ Ø¨Ø§Ú©Ø³ Ø§Ø² Ù‡Ù…ÙˆÙ† Ù…Ø­Ù„
+//--- P-UI-142: the arbiter's ONE writer + its census â€” the terminal's own voice is the only
    //--- signal MT4 has; law, heartbeat, lock and census live at their owner (GlobalVariables.mqh).
    //--- Lite ships no draw strip, so no flushed channel: the arbiter still WORKS there.
    {
@@ -6682,20 +6719,20 @@ void OnChartEventHandler(const int id, const long &lparam, const double &dparam,
        if(!createdByUs)
        {
            // P-DRAW-01 (2026-09-22): AND THE USER'S OWN DRAWING IS STYLED THE MOMENT
-           // IT EXISTS — «آخرین تغییرات ذخیره بشه». A fresh object wears the KIND's
+           // IT EXISTS â€” Â«Ø¢Ø®Ø±ÛŒÙ† ØªØºÛŒÛŒØ±Ø§Øª Ø°Ø®ÛŒØ±Ù‡ Ø¨Ø´Ù‡Â». A fresh object wears the KIND's
            // memory before the user can see it in the terminal's own look; a kind never
            // styled is left exactly as MT4 drew it (the memory answers "untouched").
            DrawStyleApplyOnCreate(sparam);
            CustomPriceForeignDrawSeen();
        }
-       //--- P-DRAW-128 (2026-10-13): every drawing's colour is witnessed from birth —
+       //--- P-DRAW-128 (2026-10-13): every drawing's colour is witnessed from birth â€”
        //--- styled (we know what it was just given) or the terminal's own (a kind we
        //--- never styled). Without this the first native change after a reload could
        //--- not be told apart from a move-drop, and the copy would wear the old colour.
        DrawInkMemoPrime(sparam);
    }
 // P-TICKWRAP: the window is asked through its owner, never compared against GetTickCount()
-    // directly — an absolute compare stays true forever after the 49.7-day counter wrap, and
+    // directly â€” an absolute compare stays true forever after the 49.7-day counter wrap, and
     // then EVERY delete would be ignored for the rest of the cycle (TickDeadlinePending).
     bool suppressDeleteEvent = g_suppressDeleteEvents || TickDeadlinePending(g_suppressDeleteEventsUntilMs);
     if(id == CHARTEVENT_OBJECT_DELETE && !suppressDeleteEvent) {
@@ -6705,11 +6742,11 @@ void OnChartEventHandler(const int id, const long &lparam, const double &dparam,
         string indicatorPrefix = inpObjectPrefix;
         int prefixLen = StringLen(indicatorPrefix);
         // P-BK-01 / P-HR-01: Base/Knot deletes are owned by BaseKnotTool (cascade/heal) and
-        // ray deletes by HRayTool (single object) — neither may flag a level redraw or
+        // ray deletes by HRayTool (single object) â€” neither may flag a level redraw or
         // pollute the object cache, so they never reach the sweep below.
         if(prefixLen > 0 && StringLen(sparam) >= prefixLen && StringSubstr(sparam, 0, prefixLen) == indicatorPrefix &&
            StringFind(sparam, "_BK_") < 0 && StringFind(sparam, "_HRAY_") < 0) {
-            // P-DEL-PROBE (2026-09-30) — OUR OWN MASS DELETE, LEAKING BACK IN.
+            // P-DEL-PROBE (2026-09-30) â€” OUR OWN MASS DELETE, LEAKING BACK IN.
             //
             // A delete of a name in OUR namespace that arrives OUTSIDE the
             // suppression window is read as a foreign/user delete: it drops the
@@ -6737,7 +6774,7 @@ void OnChartEventHandler(const int id, const long &lparam, const double &dparam,
             }
             CacheRemoveObject(sparam);
             // P-DEL-COALESCE (2026-10-05): the wipe that CAUSED this burst already
-            // owes its recovery, and P-DEL-PROBE above names the mechanism — a
+            // owes its recovery, and P-DEL-PROBE above names the mechanism â€” a
             // terminal may deliver a ~70-band wipe's queued delete events for longer
             // than the 250 ms window (the comment above says so in so many words:
             // "a burst of them is churn the user feels as 'the toggle is slow'"),
@@ -6755,7 +6792,7 @@ void OnChartEventHandler(const int id, const long &lparam, const double &dparam,
             if(!g_redrawTHLevelsNeeded)
             {
                g_redrawTHLevelsNeeded = true;
-               // P-PERF-02: a level vanished behind our back — the stored geometry
+               // P-PERF-02: a level vanished behind our back â€” the stored geometry
                // signature no longer describes the chart, so the next frame must
                // rebuild for real (this is the self-heal the per-object ObjectFind
                // used to provide on every frame).
@@ -6768,7 +6805,7 @@ void OnChartEventHandler(const int id, const long &lparam, const double &dparam,
     // it, the foreign sweep runs on handoff with a fresh stash), so a stashed
     // handle name that is really gone is an external delete that fell inside
     // the 250 ms window - and ignoring it is exactly the stuck-missing line
-    // («ناپدید میشه ... دیگه نمیشه جابجاش کرد»). One probe, then the same two
+    // (Â«Ù†Ø§Ù¾Ø¯ÛŒØ¯ Ù…ÛŒØ´Ù‡ ... Ø¯ÛŒÚ¯Ù‡ Ù†Ù…ÛŒØ´Ù‡ Ø¬Ø§Ø¨Ø¬Ø§Ø´ Ú©Ø±Ø¯Â»). One probe, then the same two
     // lines as above; a live gesture is left to the settle (it owns recovery).
     else if(id == CHARTEVENT_OBJECT_DELETE && suppressDeleteEvent && sparam != "" &&
             !g_s1DragLive && g_thStartPointType == TH_START_POINT_CUSTOM_PRICE &&
@@ -6794,7 +6831,7 @@ void OnChartEventHandler(const int id, const long &lparam, const double &dparam,
         // Hex edit box owns the keyboard (palette color field): A-F are valid
         // hex digits, so every letter hotkey below must stay silent while the
         // user types. ESC/ENTER still reach the palette via HandleUIChartEvent.
-        // Same for the Base Box TEXT field (TV-parity 2026-09-07 — any letter
+        // Same for the Base Box TEXT field (TV-parity 2026-09-07 â€” any letter
         // is valid box text).
         if(g_PalHexFocus || g_BkTextFocus || AnyStripTextFieldFocused()) return;
 #endif
@@ -6816,7 +6853,7 @@ void OnChartEventHandler(const int id, const long &lparam, const double &dparam,
             // P-UI-93: the whole transition moved into ONE owner
             // (`ApplyHideAllState`, above the handler), because the panel's
             // family rows had no other way to reach it - that was half of
-            // «این دکمه های با پنل هماهنگ نیستش».
+            // Â«Ø§ÛŒÙ† Ø¯Ú©Ù…Ù‡ Ù‡Ø§ÛŒ Ø¨Ø§ Ù¾Ù†Ù„ Ù‡Ù…Ø§Ù‡Ù†Ú¯ Ù†ÛŒØ³ØªØ´Â».
             //
             // The target state is READ from the mute's own reader and
             // inverted, never re-derived from the raw GlobalVariable here:
@@ -6862,7 +6899,7 @@ void OnChartEventHandler(const int id, const long &lparam, const double &dparam,
             SetLinesVisible(p26want, true);
             // P-UI-40: the ZONES card's SHOW LINES row and the LINES card display
             // this switch, and this path cannot repaint them (panel file comes
-            // later). Ask the UI layer — the row reads the live flag, only its
+            // later). Ask the UI layer â€” the row reads the live flag, only its
             // IMAGE is stale.
             RequestUISync();
             P4ReportSlow("lines toggle (L) [lines=" + (g_linesVisible ? "1" : "0") + "]",
@@ -6879,11 +6916,11 @@ void OnChartEventHandler(const int id, const long &lparam, const double &dparam,
         //  
         if(IsHotkeyPressed(lparam, sparam, inpCustomPriceKey))
         {
-            // P-UI-193 (2026-10-20, ported 2026-10-21) — THE KEY IS THE SAME TOGGLE
+            // P-UI-193 (2026-10-20, ported 2026-10-21) â€” THE KEY IS THE SAME TOGGLE
             // THE CELL IS. MEASURED on MT4: the C key could only ARM. Its body
             // re-armed on every press (deleted the line and re-created it at the
             // middle price), so a chart with the custom-price line ON had no way
-            // out from the keyboard short of ESC — the exact one-way defect
+            // out from the keyboard short of ESC â€” the exact one-way defect
             // P-UI-45 fixed for the ring's PIN cell, still live on the key door.
             // The ON test is the PIN branch's own triple, and the OFF runs the ONE
             // owner ESC and the PIN cell share.
@@ -6901,8 +6938,8 @@ void OnChartEventHandler(const int id, const long &lparam, const double &dparam,
             ObjectDelete(0, g_customPriceHorizontalLineName);
             g_customPriceLineCreated = false;
             // P-UI-98d v2: the line is born at the vertical middle of the VISIBLE
-            // chart — wherever the user has scrolled («هر جایی که کاربر هست وسط
-            // صفحه ظاهر بشه») — the market's last price is only the fallback.
+            // chart â€” wherever the user has scrolled (Â«Ù‡Ø± Ø¬Ø§ÛŒÛŒ Ú©Ù‡ Ú©Ø§Ø±Ø¨Ø± Ù‡Ø³Øª ÙˆØ³Ø·
+            // ØµÙØ­Ù‡ Ø¸Ø§Ù‡Ø± Ø¨Ø´Ù‡Â») â€” the market's last price is only the fallback.
             double currentPrice = ScreenMiddlePrice();
             if(!(currentPrice > 0.0))
                 currentPrice = iClose(_Symbol, CompatTF(GetCachedPeriod()), 0);
@@ -6942,7 +6979,7 @@ void OnChartEventHandler(const int id, const long &lparam, const double &dparam,
         }
 
         //  
-        // T key   Toggle Trigger Zones (overlay only — unified lines are
+        // T key   Toggle Trigger Zones (overlay only â€” unified lines are
         //         unaffected; line visibility belongs to the L key)
         //
         if(IsHotkeyPressed(lparam, sparam, inpTriggerLevelsKey))
@@ -6951,7 +6988,7 @@ void OnChartEventHandler(const int id, const long &lparam, const double &dparam,
             // keep its own copy of the state, the persisted key and the render
             // request - the same three lines the ring item and the card's SHOW row
             // kept - and the pixels were the RENDER's to produce, so the press
-            // waited for a heavy frame («سطوح تریگر دیر خاموش و روشن میشه»). The
+            // waited for a heavy frame (Â«Ø³Ø·ÙˆØ­ ØªØ±ÛŒÚ¯Ø± Ø¯ÛŒØ± Ø®Ø§Ù…ÙˆØ´ Ùˆ Ø±ÙˆØ´Ù† Ù…ÛŒØ´Ù‡Â»). The
             // owner (SetTriggerLevelsVisible, EventHandlers_Objects) now writes the
             // family's masks through the render's own writer and repaints on the
             // spot, exactly as the structure switches have since P-PERF-32.
@@ -6959,8 +6996,8 @@ void OnChartEventHandler(const int id, const long &lparam, const double &dparam,
             RequestUISync();   // P-UI-40: the TRIGGER card's SHOW row + the ring badge
             LOG_I(LOG_CAT_KEYS, tNext ? "Trigger Zones: ON" : "Trigger Zones: OFF");
             // P-KEY-PROBE: the press is the FIRST timestamp of the latency pair; the
-            // owner prints `[P-KEY] T applied … ms=` once the pixels are painted, and
-            // the frame that reconciles prints `[P-KEY] T settled … ms=` at its own
+            // owner prints `[P-KEY] T applied â€¦ ms=` once the pixels are painted, and
+            // the frame that reconciles prints `[P-KEY] T settled â€¦ ms=` at its own
             // end (EventHandlers_Calc). Both lines are ungated on purpose - one line
             // per key press, and they are the evidence the fix is judged by.
             g_triggerPressMs      = GetTickCount();
@@ -7007,7 +7044,7 @@ void OnChartEventHandler(const int id, const long &lparam, const double &dparam,
             
             string objectPrefix = GetLevelObjectPrefix();
             SetATRLabelsVisibility(objectPrefix, g_atrLabelsVisible);
-            // P-PERF-117: ONE owner for the paint — it relayouts, SETTLES the
+            // P-PERF-117: ONE owner for the paint â€” it relayouts, SETTLES the
             // relayout flag and forces the repaint (the old tail left the flag
             // armed for the next frame to pay the very same relayout again).
             RepaintLabelsForSwitch();
@@ -7049,7 +7086,7 @@ void OnChartEventHandler(const int id, const long &lparam, const double &dparam,
 
             g_thLabelsVisible = (g_thLabelsMode != 0);
             RequestUISync();   // P-UI-40: the TH LABELS card cycles on this mode
-            SyncTHFlagsFromMode();   // flags follow the mode → card never disagrees
+            SyncTHFlagsFromMode();   // flags follow the mode â†’ card never disagrees
             GlobalVariableSet(thGvar, (double)g_thLabelsMode);
             
             string objectPrefix = GetLevelObjectPrefix();
@@ -7061,16 +7098,16 @@ void OnChartEventHandler(const int id, const long &lparam, const double &dparam,
         }
 
         //
-        // V key   Toggle TH3 Tool — TH3TOOL-ON (2026-09-19): restored.
+        // V key   Toggle TH3 Tool â€” TH3TOOL-ON (2026-09-19): restored.
         //
-        // TH3TOOL-OFF (2026-10-24): the ABCD drawing tool is PARKED, not deleted —
-        // the user's call («ابزار th3tool … کامنت بشه»، «فعلا این ابزار خوب توسعه
-        // پیدا نکرده … نمیخوام توی محصول اصلی باشه»، «فقط ABCD، لگ‌متر بماند»,
-        // «حذف نمیخوام کامنت بشه بعد شاید بخوام روش کار بکنم»).
+        // TH3TOOL-OFF (2026-10-24): the ABCD drawing tool is PARKED, not deleted â€”
+        // the user's call (Â«Ø§Ø¨Ø²Ø§Ø± th3tool â€¦ Ú©Ø§Ù…Ù†Øª Ø¨Ø´Ù‡Â»ØŒ Â«ÙØ¹Ù„Ø§ Ø§ÛŒÙ† Ø§Ø¨Ø²Ø§Ø± Ø®ÙˆØ¨ ØªÙˆØ³Ø¹Ù‡
+        // Ù¾ÛŒØ¯Ø§ Ù†Ú©Ø±Ø¯Ù‡ â€¦ Ù†Ù…ÛŒØ®ÙˆØ§Ù… ØªÙˆÛŒ Ù…Ø­ØµÙˆÙ„ Ø§ØµÙ„ÛŒ Ø¨Ø§Ø´Ù‡Â»ØŒ Â«ÙÙ‚Ø· ABCDØŒ Ù„Ú¯â€ŒÙ…ØªØ± Ø¨Ù…Ø§Ù†Ø¯Â»,
+        // Â«Ø­Ø°Ù Ù†Ù…ÛŒØ®ÙˆØ§Ù… Ú©Ø§Ù…Ù†Øª Ø¨Ø´Ù‡ Ø¨Ø¹Ø¯ Ø´Ø§ÛŒØ¯ Ø¨Ø®ÙˆØ§Ù… Ø±ÙˆØ´ Ú©Ø§Ø± Ø¨Ú©Ù†Ù…Â»).
         //
         // WHY THE ARM AND NOT THE DISPATCHER: this key and the ring cell
         // (`CircCatRetired`) are the ONLY two ways a draw session can start, and
-        // both are now commented — so `TH3SessionActive()` can never be true and
+        // both are now commented â€” so `TH3SessionActive()` can never be true and
         // every drawing branch inside `OnABCDMouseEvent` goes cold on its own.
         // The dispatcher itself MUST stay: the leg meter (P-LM-17) and the
         // caption delete (P-TH3-DEL4) ride the same call.
@@ -7093,11 +7130,11 @@ void OnChartEventHandler(const int id, const long &lparam, const double &dparam,
         //
         // P key   Arm the leg meter (a measurement only).
         // P-TH3-PB-OFF (2026-09-21): the old coupling that stored a dragged leg
-        // on the active pattern as its pivot base is retired — the base is
+        // on the active pattern as its pivot base is retired â€” the base is
         // hand-typed in the TH3 TOOL card (`inpTH3BaseRangePips`), never drawn.
         //
 #ifndef BUILD_LITE
-        if((int)lparam == 80)   // 'P' — toggle Leg Measure session (same as ring CIR_LEG)
+        if((int)lparam == 80)   // 'P' â€” toggle Leg Measure session (same as ring CIR_LEG)
         {
             // P-MT5-PARITY (2026-10-21) - PARITY (MT4 EventHandlers_Router.mqh:478): a bare toggle - MT5's
             // own sweep tore a live ray/path/box session down on the press.
@@ -7109,10 +7146,10 @@ void OnChartEventHandler(const int id, const long &lparam, const double &dparam,
 
         //
         // B key   Arm/cancel the TH3 base mark: two clicks pin the base height
-        // (P-TH3-PB-UI) — no drag, so scrolling between the clicks stays free.
+        // (P-TH3-PB-UI) â€” no drag, so scrolling between the clicks stays free.
         //
 #ifndef BUILD_LITE
-        if((int)lparam == 66)   // 'B' — arm/cancel the base mark
+        if((int)lparam == 66)   // 'B' â€” arm/cancel the base mark
         {
             // P-MT5-PARITY (2026-10-21) - PARITY (MT4 EventHandlers_Router.mqh:490): a bare toggle. The
             // base mark REFUSES to arm under a live TH3/leg session (that rule
@@ -7126,11 +7163,11 @@ void OnChartEventHandler(const int id, const long &lparam, const double &dparam,
 
         //
         // M key   Snapshot the active pattern for the AI dataset (P-TH3-REC:
-        // key handling lives HERE with B/V/P — one owner for hotkeys).
+        // key handling lives HERE with B/V/P â€” one owner for hotkeys).
         // 'S' and 'R' are spoken for, so this key is 'M' (77) for Memory/Master.
         //
 #ifndef BUILD_LITE
-        if((int)lparam == 77)   // 'M' — export sample: PNG + TXT + Master-CSV row
+        if((int)lparam == 77)   // 'M' â€” export sample: PNG + TXT + Master-CSV row
         {
             Print("[TH3 RECORDER] Key 'M' pressed. Capturing sample & exporting AI dataset...");
             TH3_ExportCurrentSample(g_activeABCDPattern);
@@ -7141,18 +7178,18 @@ void OnChartEventHandler(const int id, const long &lparam, const double &dparam,
 
         //
         // K key   Snapshot the selected BASE KNOT for the AI dataset (P-BK-124:
-        // one press, one folder — shot.png + sample.txt, filed by
+        // one press, one folder â€” shot.png + sample.txt, filed by
         // tools/bk-shot-sync.js). 'K' = Knot; it is the one letter the panel's
         // own hotkeys leave free (F L G V C T E R A S W Q X D P B M are taken).
         //
         // P-TH3-BK-KEY (2026-10-28, ported from MT4): the whole capture chain
         // (BaseKnot_Shot: the shot, the 38-key sample, the one-second flash)
-        // had been ported on 2026-10-27 and this DOOR was not — `BaseKnotCaptureSample`
+        // had been ported on 2026-10-27 and this DOOR was not â€” `BaseKnotCaptureSample`
         // had zero callers, so 'K' did nothing and the flash tick in OnTimer
         // watched a flag nothing could set. Same guard, same owner as MT4's.
         //
 #ifndef BUILD_LITE
-        if((int)lparam == 75)   // 'K' — capture the selected knot as a sample
+        if((int)lparam == 75)   // 'K' â€” capture the selected knot as a sample
         {
             BaseKnotCaptureSample();
             ThrottledChartRedraw();
@@ -7160,8 +7197,8 @@ void OnChartEventHandler(const int id, const long &lparam, const double &dparam,
         }
 #endif
 
-        // E key   Cycle Step Mode (TH → SS-LS → Combo → Factor → TH).
-        // Single mode: E writes the base directly — same value the Tools
+        // E key   Cycle Step Mode (TH â†’ SS-LS â†’ Combo â†’ Factor â†’ TH).
+        // Single mode: E writes the base directly â€” same value the Tools
         // ring item and the panel STEP MODE row write. GetCurrentStepMode()
         // just returns it.
         if(IsHotkeyPressed(lparam, sparam, inpStepModeKey))
@@ -7188,7 +7225,7 @@ void OnChartEventHandler(const int id, const long &lparam, const double &dparam,
         else if(lparam == '2') { AdjustFactorValue(+1); return; }
 
         //
-        // 3/4 keys   Adjust TH3 Frequency — TH3TOOL-ON (2026-09-19): restored.
+        // 3/4 keys   Adjust TH3 Frequency â€” TH3TOOL-ON (2026-09-19): restored.
         //
 #ifndef BUILD_LITE
         else if(lparam == '3') { DecrementTH3Frequency(); return; }
@@ -7211,7 +7248,7 @@ void OnChartEventHandler(const int id, const long &lparam, const double &dparam,
         //  
         if(IsHotkeyPressed(lparam, sparam, inpResetKey))
         {
-            // STEPOVERRIDE-OFF: single Step Mode — Q resets the base + levels
+            // STEPOVERRIDE-OFF: single Step Mode â€” Q resets the base + levels
             // to factory, like the panel Reset does.
             g_stepCalculationMode = (ENUM_STEP_CALCULATION_MODE)(int)FactoryDefault(FF_STEP_CALC_MODE);
             g_maxLevels = (int)FactoryDefault(FF_MAX_LEVELS);
@@ -7231,7 +7268,7 @@ void OnChartEventHandler(const int id, const long &lparam, const double &dparam,
 #endif
             g_timeframeLocked = false;
             g_lockedPeriod = 0;
-            // inpX is the runtime copy after the RuntimeSettings #defines —
+            // inpX is the runtime copy after the RuntimeSettings #defines â€”
             // restoring from the captured factory defaults instead (reading
             // inpX here is a self-assign no-op that kept the current values).
             g_triggerLevelsEnabled = (FactoryDefault(FF_TRIGGER_SHOW) > 0.5);
@@ -7265,6 +7302,7 @@ void OnChartEventHandler(const int id, const long &lparam, const double &dparam,
             g_thStartPointType = inpTHStartPointType;
             g_startPointOverride = -1;   // panel START POINT row: Q restores the dialog seed
             g_customTHStartPrice = inpCustomTHStartPrice;
+            if(inpTHStartPointType != TH_START_POINT_CUSTOM_PRICE) ObjectDelete(0, g_customPriceHorizontalLineName);
             string chartIdStr = GetCachedChartIdStr();
                 GlobalVariableDel("Biotak_StepMode_" + chartIdStr);
             // P-UI-67: the reset drops the override through its owner (state + key),
@@ -7331,14 +7369,14 @@ void OnChartEventHandler(const int id, const long &lparam, const double &dparam,
 
         //
         // X key   On-demand diagnostic dump ([TRADEPLAN]+[SNAP]+[ATRLEGS]+[PROF*])
-        //         No background auto-logging — this key is the only writer.
+        //         No background auto-logging â€” this key is the only writer.
         //
         if(IsHotkeyPressed(lparam, sparam, inpLogDumpKey))
         {
             TradePlanDumpNow();
-            TradePlanLegAtrDump();   // P-LEGATR witness (own file: Labels_A never grows, §7)
+            TradePlanLegAtrDump();   // P-LEGATR witness (own file: Labels_A never grows, Â§7)
 #ifndef BUILD_LITE
-            CircHomeWitness();       // orb home witness (pair/home/box/stored) — menu side only (P-BUILD-01)
+            CircHomeWitness();       // orb home witness (pair/home/box/stored) â€” menu side only (P-BUILD-01)
 #endif
             return;
         }
@@ -7351,10 +7389,10 @@ void OnChartEventHandler(const int id, const long &lparam, const double &dparam,
             bool hadCustomPrice = (ObjectFind(0, g_customPriceHorizontalLineName) >= 0);
             double savedCustomPrice = hadCustomPrice ? ObjectGetDouble(0, g_customPriceHorizontalLineName, OBJPROP_PRICE, 0) : 0;
             // P-BK-17: the old raw ObjectsDeleteAll(0, inpObjectPrefix) wiped
-            // the user's Base/Knot boxes too — and the registry rebuilds from
+            // the user's Base/Knot boxes too â€” and the registry rebuilds from
             // box anchors, so deleted boxes never came back. Guarded loop like
             // DeleteAllIndicatorObjects(false) (inlined: that fn is defined
-            // below this caller — P-ARCH-02).
+            // below this caller â€” P-ARCH-02).
             g_suppressDeleteEvents = true;
             if(StringLen(inpObjectPrefix) > 0) {
                int lkTotal = ObjectsTotal(0, -1, -1);
@@ -7365,7 +7403,7 @@ void OnChartEventHandler(const int id, const long &lparam, const double &dparam,
                   if(StringSubstr(lkName, 0, lkPlen) != inpObjectPrefix) continue;
                   if(StringFind(lkName, "_BK_") >= 0) continue;
                   // P-SESS-14: the session family owns its own lifecycle (SessWipe /
-                  // SessPaintAll) and is anchored at window starts on purpose — this
+                  // SessPaintAll) and is anchored at window starts on purpose â€” this
                   // raw prefix walk is a LEVEL wipe and must not eat it. Without this
                   // line a TF-lock press emptied the session layer.
                   if(StringFind(lkName, inpObjectPrefix + "SESS_") == 0) continue;
@@ -7419,7 +7457,7 @@ void OnChartEventHandler(const int id, const long &lparam, const double &dparam,
             return;
         }
 
-        // VIEWLOCK-OFF: V key (View Lock) retired —
+        // VIEWLOCK-OFF: V key (View Lock) retired â€”
         //if(IsHotkeyPressed(lparam, sparam, inpViewLockKey))
         //{
         //    ViewLockSetEnabled(!g_viewLockEnabled);
@@ -7430,23 +7468,23 @@ void OnChartEventHandler(const int id, const long &lparam, const double &dparam,
     } // end CHARTEVENT_KEYDOWN
 
     //
-    // Leg Measure MOUSE_MOVE routing — drag-to-draw, runs before ABCD.
+    // Leg Measure MOUSE_MOVE routing â€” drag-to-draw, runs before ABCD.
     // MOUSE_MOVE is needed so we get left-button press/hold/release edges.
     // P-TH3-PERF-07: CHART_EVENT_MOUSE_MOVE is chart-scoped and shared with
-    // the ring, panels and BaseKnot — its ONE writer is OnInitHandler.
+    // the ring, panels and BaseKnot â€” its ONE writer is OnInitHandler.
     // LegMeasure piggybacks on the existing MOUSE_MOVE stream; no extra flag write.
     //
     // P-UI-98e: a MOTIONLESS press/release emits no MOUSE_MOVE (P-BK-03), so a
-    // still click on a step-1 handle would never reach the release latch — the
+    // still click on a step-1 handle would never reach the release latch â€” the
     // leg meter's own P-LM-13 trap, on the hand-set lines. The click DOES fire
     // CHARTEVENT_CLICK on button-up, and it is the only edge that sees this case.
     //
     if(id == CHARTEVENT_CLICK) Step1ClickFinalize();
     if(id == CHARTEVENT_CLICK) CustomPriceRearmFinalize();   // P-UI-98m: the still click on a SET line
-    // P-UI-149/P-UI-151: AND A CLICK THAT LANDS ELSEWHERE GIVES THE REVEAL BACK —
+    // P-UI-149/P-UI-151: AND A CLICK THAT LANDS ELSEWHERE GIVES THE REVEAL BACK â€”
     // every circle's, green included. It runs LAST on this edge on purpose: a click
     // ON a marker row has already been answered by that marker's own contract above
-    // (reveal, or the SET candidate), and this owner asks the SAME two hit tests — so
+    // (reveal, or the SET candidate), and this owner asks the SAME two hit tests â€” so
     // the click that reveals can never be the click that hides. The button-up is
     // asked inside; the press's own twin echo touches nothing.
     if(id == CHARTEVENT_CLICK) HandsetRevealDropOnForeignClick((int)lparam, (int)dparam);
@@ -7455,15 +7493,15 @@ void OnChartEventHandler(const int id, const long &lparam, const double &dparam,
     if(id == CHARTEVENT_MOUSE_MOVE && LegMeasureSessionActive())
     {
         // P-MT5-LEGFRAME: a live gesture paints on ITS OWN cadence, not the
-        // tick's 100 ms throttle — at ten frames a second a dashed preview and a
+        // tick's 100 ms throttle â€” at ten frames a second a dashed preview and a
         // dragged leg step visibly behind the cursor.
         if(LegMeasureMouseMove((int)lparam, (int)dparam, sparam))
             LegMeasureDragFrame();
-        // Do NOT return — ABCD also needs MOUSE_MOVE for its own hover preview.
+        // Do NOT return â€” ABCD also needs MOUSE_MOVE for its own hover preview.
     }
 
-    // P-LM-11: the leg's EDIT owner. The family is not selectable any more — the
-    // line, its two rings and its mid handle are OURS — so the drag is not a
+    // P-LM-11: the leg's EDIT owner. The family is not selectable any more â€” the
+    // line, its two rings and its mid handle are OURS â€” so the drag is not a
     // native one the terminal reports, it is THIS pass: a press hit-tests the
     // family in screen pixels, and every held move rewrites the whole drawing
     // from the same anchors in the same event. Nothing follows anything, so
@@ -7474,36 +7512,36 @@ void OnChartEventHandler(const int id, const long &lparam, const double &dparam,
     if(_legHit) LegMeasureDragFrame();   // P-MT5-LEGFRAME: the gesture's own frame
 
     // P-LM-08/P-LM-11: the object list is the one native delete the family still
-    // answers — deleting the LINE there cascades to the rings, the mid handle, the
+    // answers â€” deleting the LINE there cascades to the rings, the mid handle, the
     // plate and its three lines here.
     if(id == CHARTEVENT_OBJECT_DELETE)
         LegMeasureOnObjectDelete(sparam);
 
-    //--- P-MT5-LEGDRAG (2026-10-24) — THE FAMILY FOLLOWS THE TERMINAL'S OWN MOVE.
+    //--- P-MT5-LEGDRAG (2026-10-24) â€” THE FAMILY FOLLOWS THE TERMINAL'S OWN MOVE.
     //--- A selectable leg can be moved from the terminal's side (a native drag,
     //--- the Properties dialog, the object list). The line moves; the three rings
     //--- are screen objects and do not. MT5 names the object on OBJECT_DRAG and
     //--- OBJECT_CHANGE, so both re-project the rings and the plate from the
-    //--- anchors the terminal now holds — read-only for the line, so an in-flight
+    //--- anchors the terminal now holds â€” read-only for the line, so an in-flight
     //--- native drag is never cancelled (P-BK-15).
     if(id == CHARTEVENT_OBJECT_DRAG || id == CHARTEVENT_OBJECT_CHANGE)
         LegMeasureOnObjectDrag(sparam);
 
     // P-LM-13: a MOTIONLESS press/release emits no MOUSE_MOVE on release (an MT4
-    // fact), but the click still fires CHARTEVENT_CLICK on button-up — so this is
+    // fact), but the click still fires CHARTEVENT_CLICK on button-up â€” so this is
     // where a still press on the family ends. Without it the drag state stuck
     // live: the view lock stayed held, the plate hung, and the Delete key found
-    // no selection («چرا نمیشه حذفش کرد»).
+    // no selection (Â«Ú†Ø±Ø§ Ù†Ù…ÛŒØ´Ù‡ Ø­Ø°ÙØ´ Ú©Ø±Ø¯Â»).
     if(id == CHARTEVENT_CLICK) LegMeasureClickFinalize();
 
     // P-LM-20: the terminal's OWN selection event. A still click on the (now
-    // selectable, P-LM-17) line reports OBJECT_CLICK, not a mouse move — so the
+    // selectable, P-LM-17) line reports OBJECT_CLICK, not a mouse move â€” so the
     // selection changed between two of our ride passes and the face assembled
     // itself from pieces that disagreed (the line widened while the discs kept
-    // the resting rasters: «موقع سلکت دایره‌ها بهم مریزه»). The terminal names
+    // the resting rasters: Â«Ù…ÙˆÙ‚Ø¹ Ø³Ù„Ú©Øª Ø¯Ø§ÛŒØ±Ù‡â€ŒÙ‡Ø§ Ø¨Ù‡Ù… Ù…Ø±ÛŒØ²Ù‡Â»). The terminal names
     // the object it selected; the family answers in ONE atomic repaint. A click
     // anywhere ELSE deselects the line, and this is the only handler that sees
-    // that path too — a repaint per leg in the registry answers it (the ride
+    // that path too â€” a repaint per leg in the registry answers it (the ride
     // pass re-reads every flag, so a cleared selection is painted back).
     if(id == CHARTEVENT_OBJECT_CLICK)
     {
@@ -7513,7 +7551,7 @@ void OnChartEventHandler(const int id, const long &lparam, const double &dparam,
 #endif
 
     //
-    // ABCD Mouse Event Routing — TH3TOOL-ON (2026-09-19): restored.
+    // ABCD Mouse Event Routing â€” TH3TOOL-ON (2026-09-19): restored.
     // P-TH3-PB-UI: the armed base mark rides the same dispatcher (its CLICK
     // channel), so the router must wake for it even with no draw session.
 #ifndef BUILD_LITE
@@ -7558,7 +7596,7 @@ void OnChartEventHandler(const int id, const long &lparam, const double &dparam,
         // still at its zero value, so `visibleMin - 0` is always > one point and
         // `viewportChanged` was unconditionally TRUE. That ran a full
         // RedrawAllObjects(false) inside the event on every attach and every
-        // timeframe switch — the live log charges it to the event as
+        // timeframe switch â€” the live log charges it to the event as
         //   [W][PERF] chart event id=9 [indicator=3375 ui=0] took 3375ms
         // (and 3750/3938/3766/3734/4063 ms in the same session, 53 such events
         // in one day). Nothing had actually changed: this instance's own initial
@@ -7586,12 +7624,12 @@ void OnChartEventHandler(const int id, const long &lparam, const double &dparam,
         uint p28t = GetTickCount();
         uint p28redraw = 0, p28labels = 0, p28leg = 0;
         if(sizeChanged) g_labelsRelayoutNeeded = true;
-        // P-PERF-157 (2026-10-29) — A PAN/ZOOM IS NOT A REBUILD.
+        // P-PERF-157 (2026-10-29) â€” A PAN/ZOOM IS NOT A REBUILD.
         //
         // This branch used to answer every viewport change with
         //   g_redrawTHLevelsNeeded = true; RedrawAllObjects(false);
-        // i.e. it re-asserted the WHOLE product — the level family, every
-        // label, the tool cards — because the chart had scrolled. MEASURED on
+        // i.e. it re-asserted the WHOLE product â€” the level family, every
+        // label, the tool cards â€” because the chart had scrolled. MEASURED on
         // the live MT5 chart (XAUUSD,H1, 09:18:42..09:23:16, one scroll/zoom
         // session): CHART_CHANGE events of 281, 734, 313, 781, 94, 156, 218,
         // 187, 562, 219, 94 and 125 ms, with the breakdown naming the body:
@@ -7604,14 +7642,14 @@ void OnChartEventHandler(const int id, const long &lparam, const double &dparam,
         // (that is what an anchor means on both platforms), screen-space
         // objects (corner labels, cards, the strip) do not move at all when
         // the price scale does, and the ladder's trigger lines and ZONE family
-        // are CANVAS — the entry's RBridgePump owns their repaint at the tail
+        // are CANVAS â€” the entry's RBridgePump owns their repaint at the tail
         // of this very event (R-RENDER-ENGINE). The three things that really
         // do depend on the mapping are re-derived below, in this branch, on
         // their own owners: the countdown tag, the leg meter and the handles.
         //
         // A RESIZE is the one layout change that does need work, and it needs
         // the LABEL pass (the corner stack is measured in pixels), never the
-        // level rebuild — so `redraw=` now stays 0 here by construction and
+        // level rebuild â€” so `redraw=` now stays 0 here by construction and
         // `labels=` carries the resize. The object-path A/B is unaffected:
         // with the engine commented out the ladder is chart objects, which the
         // terminal re-projects exactly the same way.
@@ -7623,14 +7661,14 @@ void OnChartEventHandler(const int id, const long &lparam, const double &dparam,
         // The live-price countdown tag is positioned off the price scale, so a
         // scroll/zoom/resize invalidates its Y even with zero ticks (weekend
         // charts). Re-derive it here, AFTER the redraws above (a label clear
-        // would otherwise eat it) — the label pipeline itself is 2 s gated, so
+        // would otherwise eat it) â€” the label pipeline itself is 2 s gated, so
         // this hook is what keeps the tag glued during a drag-scroll. Own
         // switch: never gated by the ATR block (2026-09-11).
         RefreshLiveCountdown();
         uint p28count = GetTickCount() - p28t;
         p28t = GetTickCount();
         // P-LM-02: the leg-measure readouts are SCREEN objects, so the chart moving
-        // under them does not move them — and this branch is the one place that
+        // under them does not move them â€” and this branch is the one place that
         // already answers "the chart moved" (scroll, zoom, resize, auto-scroll).
         // The projection is READ-GUARDED: a box already where it belongs costs a
         // handful of terminal reads and not one ObjectSet* (P-PERF-02).
@@ -7720,7 +7758,7 @@ void OnChartEventHandler(const int id, const long &lparam, const double &dparam,
                 g_customTHStartPrice = selectedPrice;
                 g_thStartPointType = TH_START_POINT_CUSTOM_PRICE;
                 CustomPricePersistPlacement(selectedPrice);   // P-UI-56: one writer
-                // P-UI-98d: the confirm IS the placement's SET — the price is
+                // P-UI-98d: the confirm IS the placement's SET â€” the price is
                 // final, the line goes inert, the double-click re-arms it. The
                 // CREATE case (no line yet) stays armed: the fresh line must
                 // drag freely until its own double-click confirms.
@@ -7754,7 +7792,7 @@ void OnChartEventHandler(const int id, const long &lparam, const double &dparam,
         if(!isDoubleClick) g_customPriceNativeDrag = true;
         if (isDoubleClick)
         {
-            // P-UI-98d: a SET line wakes on the double-click — silent, no
+            // P-UI-98d: a SET line wakes on the double-click â€” silent, no
             // prompt: the SS/LS selector below belongs to a live line, and the
             // user's order names the double-click as the re-arm gesture.
             if(!g_cpLineArmed)
@@ -7791,8 +7829,8 @@ void OnChartEventHandler(const int id, const long &lparam, const double &dparam,
         }
         else if(g_cpLineArmed)
         {
-            // P-UI-98g: THE FIRST CLICK SHOWS THE HANDLE. «فقط وقتی روش کلیک کردیم
-            // دایره ها بیاد برای درگ کردن» — armed only means grabbable; the green
+            // P-UI-98g: THE FIRST CLICK SHOWS THE HANDLE. Â«ÙÙ‚Ø· ÙˆÙ‚ØªÛŒ Ø±ÙˆØ´ Ú©Ù„ÛŒÚ© Ú©Ø±Ø¯ÛŒÙ…
+            // Ø¯Ø§ÛŒØ±Ù‡ Ù‡Ø§ Ø¨ÛŒØ§Ø¯ Ø¨Ø±Ø§ÛŒ Ø¯Ø±Ú¯ Ú©Ø±Ø¯Ù†Â» â€” armed only means grabbable; the green
             // circle is painted once the user asks for it, and asking is this click.
             // It is not a SET: committing a line the user has not touched yet would
             // make the first click cost a double-click to undo.
@@ -7802,7 +7840,7 @@ void OnChartEventHandler(const int id, const long &lparam, const double &dparam,
                 CustomPriceMarkerSync();
                 ThrottledChartRedraw();
             }
-            // P-UI-98d: a click on an ALREADY-SHOWN armed line is the SET candidate —
+            // P-UI-98d: a click on an ALREADY-SHOWN armed line is the SET candidate â€”
             // deferred past the double-click window (the sweep commits it), so the
             // first click of a double never sets first. A click that is the ECHO of
             // a drag release (the just-dragged stamp) sets nothing: the line drags
@@ -7844,17 +7882,17 @@ void OnChartEventHandler(const int id, const long &lparam, const double &dparam,
     //
     // CHARTEVENT_MOUSE_MOVE   Custom Price Drag Detection
     //
-    // P-UI-98d: the double-click window's sweeper rides the mouse stream — the
+    // P-UI-98d: the double-click window's sweeper rides the mouse stream â€” the
     // cheapest always-on channel there is (two stamp compares when nothing is
     // pending). The tick path sweeps too, so a click that never moves again
     // still commits. And the handset handles ride the same stream (a pan moves
-    // the price scale under them — the leg meter's own P-LM-16b answer).
+    // the price scale under them â€” the leg meter's own P-LM-16b answer).
     uint _usHsT = CompatUsNow();
     HandsetClickSweep();
     HandsetMarkersRide();
     s_usHs = CompatUsNow() - _usHsT;
     // P-UI-98e: the step-1 handle's gesture walks the same stream as the
-    // custom-price line's — and the custom-price line is not the only reason
+    // custom-price line's â€” and the custom-price line is not the only reason
     // this block exists any more: the handle is armed off the PLACEMENT, and a
     // chart that lost the line object must not lose the handle with it.
     // P-SIZE-1500: the custom price line's own gesture stream (press edge, claim,
@@ -7944,7 +7982,7 @@ void OnChartEventHandler(const int id, const long &lparam, const double &dparam,
     if(id == CHARTEVENT_OBJECT_DRAG && Step1LineIsDragHandle(sparam))
         Step1LineDragApply(sparam);
 
-    // VIEWLOCK-OFF: anchor-line drag retired —
+    // VIEWLOCK-OFF: anchor-line drag retired â€”
     //if(id == CHARTEVENT_OBJECT_DRAG && sparam == g_viewAnchorLineName && g_viewLockEnabled)
     //{
     //    datetime droppedTime = (datetime)ObjectGetInteger(0, g_viewAnchorLineName, OBJPROP_TIME, 0);
@@ -7953,14 +7991,14 @@ void OnChartEventHandler(const int id, const long &lparam, const double &dparam,
     //        g_viewAnchorTime = droppedTime;
     //        ViewLockPersistAnchor();
     //        if(ViewLockRestore()) g_viewRestorePending = false;
-    //        else g_viewRestorePending = true;   // history not ready — retry next ticks
+    //        else g_viewRestorePending = true;   // history not ready â€” retry next ticks
     //        ThrottledChartRedraw();
     //    }
     //    return;
     //}
 
     //
-    // CHARTEVENT_OBJECT_CLICK   ABCD Pattern Selection — TH3TOOL-ON (2026-09-19): restored.
+    // CHARTEVENT_OBJECT_CLICK   ABCD Pattern Selection â€” TH3TOOL-ON (2026-09-19): restored.
 #ifndef BUILD_LITE
     if(id == CHARTEVENT_OBJECT_CLICK)
     {
@@ -7983,13 +8021,13 @@ void OnChartEventHandler(const int id, const long &lparam, const double &dparam,
             }
         }
         // P-TH3-BANDSEL (2026-09-22): the TH3 tool's OWN objects are not a
-        // deselection. Clicking the base editor band — and the click echo that
-        // follows EVERY band drag's button-up — fell in here, blanked the
+        // deselection. Clicking the base editor band â€” and the click echo that
+        // follows EVERY band drag's button-up â€” fell in here, blanked the
         // active pattern, masked its ladder and dropped its caption plate, and
         // the next band re-step redraw kept them dark: the whole ABCD read as
-        // deleted («بیس مبنا که میکشم ... باعث حذف abcd میشه»). The band, its
+        // deleted (Â«Ø¨ÛŒØ³ Ù…Ø¨Ù†Ø§ Ú©Ù‡ Ù…ÛŒÚ©Ø´Ù… ... Ø¨Ø§Ø¹Ø« Ø­Ø°Ù abcd Ù…ÛŒØ´Ù‡Â»). The band, its
         // "1" tag, the P6 pivot triangles and the TH3_MP_ mother overlay are
-        // the pattern's own tooling — a click on any of them is a no-op here.
+        // the pattern's own tooling â€” a click on any of them is a no-op here.
         else if(StringFind(sparam, "TH3_") != 0)
         {
             SetActiveABCDPattern("");
@@ -8053,7 +8091,7 @@ void HotkeyAudit()
    keys[n] = inpStepModeKey;     names[n] = "Step mode";        n++;
 #ifndef BUILD_LITE
    // TH3TOOL-OFF (2026-10-24): the V key no longer arms anything, so the conflict
-   // table must not advertise it either — a registered-but-dead key is the same
+   // table must not advertise it either â€” a registered-but-dead key is the same
    // lie as a ring button that draws nothing.
    //keys[n] = inpTH3ToolKey;      names[n] = "TH3 tool";         n++;
    keys[n] = inpHTFKey;          names[n] = "HTF candles";      n++;
@@ -8064,6 +8102,11 @@ void HotkeyAudit()
    keys[n] = inpResetKey;        names[n] = "Reset overrides";  n++;
    keys[n] = inpLogDumpKey;      names[n] = "Log dump";         n++;
    keys[n] = inpCountdownKey;    names[n] = "Countdown tag";    n++;
+#ifndef BUILD_LITE
+   // P-KEY-BK-01: the base knot's door (BiotakPanels KEYDOWN branch). Registered so
+   // the attach NAMES a conflict instead of leaving the user with a dead key.
+   keys[n] = inpBaseKnotKey;     names[n] = "Base Knot";      n++;
+#endif
    for(int i = 0; i < n; i++)
    {
       string k = keys[i];
@@ -8090,7 +8133,7 @@ void HotkeyAudit()
 void DeleteAllIndicatorObjects(bool deepCleanup = false) {
     if(StringLen(inpObjectPrefix) == 0) return;   // empty prefix matches everything
 
-    // P-UI-21: ONE suppress window around every bulk below — an unsuppressed
+    // P-UI-21: ONE suppress window around every bulk below â€” an unsuppressed
     // delete fires CHARTEVENT_OBJECT_DELETE per object -> CacheRemoveObject +
     // a forced level redraw for each one (the old per-object loop paid that
     // MQL cost ~1000 times on a TF switch; a bulk call pays one bool check).
@@ -8100,16 +8143,16 @@ void DeleteAllIndicatorObjects(bool deepCleanup = false) {
         ObjectsDeleteAll(0, inpObjectPrefix);   // REASON_REMOVE: wipe everything incl. Base/Knot
     } else {
         // P-BK-01: TF-switch / parameter rebuilds must NOT wipe the user's
-        // Base/Knot drawings — they are an independent layer that survives
+        // Base/Knot drawings â€” they are an independent layer that survives
         // (registry rebuilds from the box anchors via BaseKnotLazyInit).
         //
         // P-PERF-02: this used to be an MQL loop over EVERY chart object doing
-        // ObjectName + StringSubstr + ObjectDelete per hit — ~1000 kernel
+        // ObjectName + StringSubstr + ObjectDelete per hit â€” ~1000 kernel
         // ObjectDelete calls plus 1000 object-list index rebuilds, i.e. the
         // timeframe-switch freeze. Every object this indicator owns carries the
         // chart-timeframe namespace `inpObjectPrefix + "_" + <TF> + "_"` (levels,
         // zones, labels, trade block, ATR/TH columns), and the Base/Knot layer
-        // is named `inpObjectPrefix + "_BK_" + id` — so it can NEVER start with
+        // is named `inpObjectPrefix + "_BK_" + id` â€” so it can NEVER start with
         // a TF namespace. One native prefix call per namespace therefore
         // removes exactly the same set, in ~10 kernel calls instead of ~1000.
         // P-PERF-38: THE LEVEL FAMILY LIVES IN ONE TIMEFRAME-FREE NAMESPACE NOW,
@@ -8134,7 +8177,7 @@ void DeleteAllIndicatorObjects(bool deepCleanup = false) {
         ObjectsDeleteAll(0, inpObjectPrefix + "SharedPattern_");
     }
     // Retired P-FREE witness pair (removed 2026-10-05): fixed names match no
-    // namespace, so the wipe above never saw them — delete explicitly once, here,
+    // namespace, so the wipe above never saw them â€” delete explicitly once, here,
     // so a remove-and-re-add deploy (the only deploy) leaves no orphan behind.
     ObjectDelete(0, "Biotak_FreeSym_Label");
     ObjectDelete(0, "Biotak_FreeMark_Label");
@@ -8182,7 +8225,7 @@ void ApplyCacheInvalidation(const int invalidationFlags,
         UpdatePeriodCache();
         InvalidateTimeframeDependentCaches();
         // P-PERF-38d: a timeframe change on an instance that ADOPTED the family
-        // does not need a wipe — the level set is the same family, only the
+        // does not need a wipe â€” the level set is the same family, only the
         // prices differ, and the render signature re-asserts those in place.
         // Everything else here still runs, so the geometry IS recomputed; what
         // is skipped is the delete-and-rebuild, which the user experiences as
@@ -8238,18 +8281,18 @@ void RunIncrementalObjectCleanup()
     datetime currentTime = TimeGMT();
     if(currentTime - g_lastObjectCleanup <= CLEANUP_INTERVAL_SECONDS) return;
 
-    // P-PERF-105 (2026-10-16) — THE FIRST INTERVAL AFTER ATTACH SEEDS THE
+    // P-PERF-105 (2026-10-16) â€” THE FIRST INTERVAL AFTER ATTACH SEEDS THE
     // BASELINE; IT DOES NOT WALK THE CHART.
     //
     // `g_objectCountLast` starts at 0 on every instance (fresh statics; the
     // teardown at OnDeinitHandler zeroes them for symmetry), so the growth
     // test below (`currentObjectCount > 0 + OBJECT_COUNT_INCREASE_THRESHOLD`)
-    // is true on the FIRST coop tick of EVERY attach — and the walk then
+    // is true on the FIRST coop tick of EVERY attach â€” and the walk then
     // processes up to 300 objects with one `ObjectName`/`ObjectGetInteger`
     // call each. On a ~1200-object chart at this terminal's per-call price
     // (~3 ms, the P-PERF-100/101/103 law) the live log charged exactly that:
     // `coop job=obj-cleanup waited=0ms ran=890ms` on the D1 attach of
-    // 2026.10.16 13:59 — the single largest item of the whole switch, spent
+    // 2026.10.16 13:59 â€” the single largest item of the whole switch, spent
     // BEFORE any growth had happened.
     //
     // The cleanup's contract is "react to count INCREASE between intervals",
@@ -8292,7 +8335,7 @@ void RunIncrementalObjectCleanup()
             if(StringFind(objName, "_BK_") >= 0) continue;   // P-BK-01: never emergency-wipe user drawings
             if(StringFind(objName, "_HRAY_") >= 0) continue;   // P-HR-05: rays are their own layer, same law
 
-            //--- P-SESS-13 (2026-10-29) — A SESSION BOX IS OLD BY DESIGN, AND THIS
+            //--- P-SESS-13 (2026-10-29) â€” A SESSION BOX IS OLD BY DESIGN, AND THIS
             //--- WALK WAS DELETING IT FOR THAT.
             //
             // The rule below is "ours, not under the level prefix, first anchor older
@@ -8325,14 +8368,14 @@ void RunIncrementalObjectCleanup()
             // on purpose: this file is also compiled by `Biotak Sync Compare.mq5`,
             // which does NOT include the sessions module. The literal is the one copy
             // that must track it (Sessions_Draw.mqh:41).
-            //--- P-SESS-43 (2026-10-31) — THE SESSION FAMILY IS SELF-OWNED, AND THIS
+            //--- P-SESS-43 (2026-10-31) â€” THE SESSION FAMILY IS SELF-OWNED, AND THIS
             //--- PASS HAS NO OPINION ABOUT IT. Ported from the MT4 tree, where the same
             //--- line was measured: the age rule below is "ours, not under the level
             //--- prefix, first anchor older than an hour => delete", and a session box
             //--- satisfies every clause BY CONSTRUCTION (it is anchored at its window's
             //--- START, so last Monday's box is days old and today's live box opened
             //--- hours ago). The family declares and sweeps itself (P-SESS-37), which is
-            //--- the only leak an age rule is here to prevent — so it is exempted HERE,
+            //--- the only leak an age rule is here to prevent â€” so it is exempted HERE,
             //--- and the exemption is one name: SESS_TAG, spelled literally because this
             //--- file must also compile where the sessions module is absent.
             if(StringFind(objName, indicatorPrefix + "SESS_") == 0) continue;   // P-SESS-43
@@ -8402,9 +8445,9 @@ void RedrawLabelsOnly() {
     DisplayATRTradeLabels(objectPrefix);   // P-UI-84: own master, not the ATR overview
     p49trade = GetTickCount() - p49t; p49t = GetTickCount();
 
-    RefreshLiveCountdown();   // own switch — survives the ATR labels being off
+    RefreshLiveCountdown();   // own switch â€” survives the ATR labels being off
     // P-PERF-38g: same window, same closer as the tick path (EventHandlers_Calc):
-    // a relayout re-asserts every label it still owns and deletes the rest —
+    // a relayout re-asserts every label it still owns and deletes the rest â€”
     // never the whole namespace. The `clear=` in the ledger below now measures
     // the window opening, not a full-chart ObjectsDeleteAll walk.
     LblSweepEnd(objectPrefix);
@@ -8424,18 +8467,18 @@ void RedrawLabelsOnly() {
               "ms tail=", (int)p49tail, "ms (count+repo+paint)");
 }
 
-// P-PERF-117 (2026-10-17) — A LABELS-FAMILY SWITCH PAINTS IN ITS OWN EVENT.
+// P-PERF-117 (2026-10-17) â€” A LABELS-FAMILY SWITCH PAINTS IN ITS OWN EVENT.
 //
 // The A / TH hotkeys have always had this shape (state + masks + one
 // RedrawLabelsOnly), but the ring's ATR and TH lights and every card row that
 // owns a labels switch still returned REFRESH_ALL: one press paid the
 // dispatcher's whole-ladder re-assert (RedrawAllObjects) and STILL left
 // `g_labelsRelayoutNeeded` armed, so the next frame cleared and rebuilt the
-// very same labels a second time — «لیبل ها th , atr هم کند هستش». The label
+// very same labels a second time â€” Â«Ù„ÛŒØ¨Ù„ Ù‡Ø§ th , atr Ù‡Ù… Ú©Ù†Ø¯ Ù‡Ø³ØªØ´Â». The label
 // family is objects: its masks are the pixels, and its stacking needs exactly
 // ONE relayout, paid here.
 //
-// The flag is SETTLED here — but only by a run that really relayouted. A
+// The flag is SETTLED here â€” but only by a run that really relayouted. A
 // hidden chart returns early from RedrawLabelsOnly, so the flag stays armed
 // for the SHOW path exactly as its contract promises; a staged rebuild
 // (g_buildStage != 0) keeps it too, because the ZONES->BLOCK hand-off re-arms
@@ -8463,8 +8506,8 @@ void RepaintLabelsForSwitch()
     else
     {
         RedrawLabelsOnly();
-        if(g_buildStage == 0) g_labelsRelayoutNeeded = false;   // PAID — this call WAS the relayout
-        RepaintForDiscreteAction();      // P-PERF-24: forced — a drag budget must not swallow a press
+        if(g_buildStage == 0) g_labelsRelayoutNeeded = false;   // PAID â€” this call WAS the relayout
+        RepaintForDiscreteAction();      // P-PERF-24: forced â€” a drag budget must not swallow a press
     }
     _LOG_GATE_D Print("[P-LBL] switch repaint ms=", (int)(GetTickCount() - t0));
 }
@@ -8559,15 +8602,15 @@ void CoopPump()
    TH3SiblingUnitLateCheck();
    uint sliceStart = GetTickCount();
 
-   //--- P-HANG-01 (2026-11-02) — THE REFUSED HISTORY WRITE RUNS HERE, NOT AT THE
+   //--- P-HANG-01 (2026-11-02) â€” THE REFUSED HISTORY WRITE RUNS HERE, NOT AT THE
    //--- ASK. Ported with the MT4 card: `BasePriceHistoryAskFlush` records the
    //--- target day when the terminal refuses a FileOpen and returns immediately;
    //--- this beat does the ONE full rewrite from the live RAM state. Before it,
    //--- Save/Append/Load/Cleanup retried with `Sleep(100)` between attempts, all
-   //--- of them reachable from OnCalculate — and MQL says an indicator may not do
-   //--- that: «The Sleep() function can't be called for custom indicators, since
+   //--- of them reachable from OnCalculate â€” and MQL says an indicator may not do
+   //--- that: Â«The Sleep() function can't be called for custom indicators, since
    //--- indicators are executed in the interface thread and should not slow it
-   //--- down.» The interface thread is the chart: its paint, its mouse, its event
+   //--- down.Â» The interface thread is the chart: its paint, its mouse, its event
    //--- queue. Bounded by HIST_FLUSH_MAX_TRIES beats, then dropped and SAID so.
    if(BasePriceHistoryFlushPending())
    {
@@ -8650,7 +8693,7 @@ void CoopPump()
          //
          // MEASURED defect this closes: the live journal carried
          //   [W][PERF] coop job=heavy-frame waited=-16ms ran=16ms stillOwed=0
-         //   ... waited=-31ms ran=31ms  ·  waited=-32ms ran=47ms  ·  waited=-47ms ran=47ms
+         //   ... waited=-31ms ran=31ms  Â·  waited=-32ms ran=47ms  Â·  waited=-47ms ran=47ms
          // A NEGATIVE wait is impossible by construction (`waited = t0 - owedMs`
          // with `t0 >= owedMs`), so the number was not a latency - it was a lie,
          // and a diagnostic that lies reads as "no defect" (the loop's own law).
