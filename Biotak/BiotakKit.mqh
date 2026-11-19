@@ -369,6 +369,8 @@ string PnlFracKeyShared(const int item) { return "BIOMENU_PNL_" + IntegerToStrin
 void InitializeUISupport()
 {
    RuntimeSettingsLoadOverrides();
+   // P-UI-229: reconcile custom-price armed state with the lock just loaded (CPL).
+   CustomPriceLineOwnArm(g_cpLineArmed);
    SyncTHFlagsFromMode();   // OV-loaded flags must match the restored g_thLabelsMode
    RestoreDiscreteToggles();   // P-UI-142: chart key, else the OV_-seeded mirror (restart-durable; the early dialog-fallback block stays for Lite)
    LoadPalRecent();

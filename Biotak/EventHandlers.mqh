@@ -90,6 +90,8 @@ bool CreateCustomPriceLine(double price, int digits,
     ObjectSetInteger(0, g_customPriceHorizontalLineName, OBJPROP_COLOR, GetCustomPriceRenderColor());
     ObjectSetInteger(0, g_customPriceHorizontalLineName, OBJPROP_STYLE, STYLE_SOLID);
     ObjectSetInteger(0, g_customPriceHorizontalLineName, OBJPROP_WIDTH, inpCustomPriceLevelWidth);
+    // P-UI-229: reconcile the armed state with the loaded lock before publishing SELECTABLE.
+    if(g_customPriceLocked) g_cpLineArmed = false;
     // P-UI-98d: SELECTABLE follows the ARMED/SET state now â€” an armed line
     // drags (this IS the movement, P-UI-48), a set line is inert so no gesture
     // of any other object can steal it. The transitions go through the ONE
@@ -431,7 +433,8 @@ void HandsetRevealDropOnForeignClick(const int x, const int y)
 // both activation paths, so the two can never disagree about what "fresh" means.
 void HandsetPlacementArm()
 {
-    g_cpLineArmed  = true;
+    // P-UI-229: a LOCKED placement stays inert — arm through the ONE owner.
+    CustomPriceLineOwnArm(true);
     g_s1LinesArmed = true;
     g_cpSetPending = "";   g_cpSetPendingMs = 0;
     g_s1SetPending = "";   g_s1SetPendingMs = 0;
@@ -2387,7 +2390,7 @@ void CleanupCustomPriceObjects(bool resetGlobalVars = false, bool forceDelete = 
         // price would resurrect a red handle over a mode that owns no ladder.
         g_s1MarkAbovePrice = 0.0;
         g_s1MarkBelowPrice = 0.0;
-        g_cpLineArmed = true;
+        CustomPriceLineOwnArm(true);   // P-UI-229: locked placement stays inert
         g_s1LinesArmed = true;
         // P-UI-98g: the reveal latch is the placement's too â€” the next placement
         // is born armed-but-hidden, and nothing of this one may leak into it.
@@ -7335,7 +7338,7 @@ void OnChartEventHandler(const int id, const long &lparam, const double &dparam,
             StepOverrideFactorReset();
             // P-UI-98d: the hand-set lines wake ARMED again and their markers go
             // (the redraw below re-creates what the fresh state wants).
-            g_cpLineArmed = true;
+            CustomPriceLineOwnArm(true);   // P-UI-229: locked placement stays inert
             g_s1LinesArmed = true;
             g_s1MarkAbovePrice = 0.0;
             g_s1MarkBelowPrice = 0.0;
