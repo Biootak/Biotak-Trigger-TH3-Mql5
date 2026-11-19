@@ -6066,6 +6066,19 @@ void ReleaseIndicatorMute()
 #ifndef EVENT_HANDLERS_ROUTER_GESTURE_MQH
 #define EVENT_HANDLERS_ROUTER_GESTURE_MQH
 
+// P-UI-230 (2026-11-19): ONE answer — does another tool own this press? A press
+// that starts/sizes a leg/ray/path/box must not be stolen by the custom price
+// line underneath the cursor. The shared GestureGrabBlocked only sees a native
+// OBJECT_DRAG (not yet created at the press), so this covers the armed sessions.
+// MT5 has no zone band and no GestureNativeToolOwns/BaseKnotGestureOwnsMouse.
+bool GestureToolOwnsMouse()
+{
+    if(GestureGrabBlocked()) return true;
+    if(BaseKnotSessionActive()) return true;
+    if(HRaySessionActive() || PathSessionActive()) return true;
+    if(LegMeasureSessionActive()) return true;
+    return false;
+}
 void RoutCustomPriceGesture(const int id, const long &lparam, const double &dparam, const string &sparam)
 {
     if(id == CHARTEVENT_MOUSE_MOVE &&
@@ -6248,7 +6261,8 @@ void RoutCustomPriceGesture(const int id, const long &lparam, const double &dpar
                     g_s1ClickRow = s1Row;
                     g_s1ClickRowY = (int)dparam;
                 }
-                bool s1Claimed = (s1OnRow &&
+                bool toolOwnsPress = (pressEdge && GestureToolOwnsMouse());   // P-UI-230
+                bool s1Claimed = (!toolOwnsPress && s1OnRow &&
                                   Step1HandleOwnClaim(s1Row, (int)lparam, (int)dparam));
                 // WHO owns this gesture: MT4 grabbed the line (SELECTABLE + the
                 // terminal's own hit test), OR our press-edge hit test says the
@@ -6295,7 +6309,7 @@ void RoutCustomPriceGesture(const int id, const long &lparam, const double &dpar
                 // never moves and there is nothing to put back. The CLICK rows above
                 // are deliberately NOT gated by it: a SET line's double-click to
                 // re-arm is not a draw and must keep working.
-                if(!s1Claimed && g_cpLineArmed && !TickDeadlinePending(s_cpForeignDrawUntil) &&
+                if(!toolOwnsPress && !s1Claimed && g_cpLineArmed && !TickDeadlinePending(s_cpForeignDrawUntil) &&
                    ((pressEdge && (terminalGrab || pixelHit)) || (terminalGrab && atLineNow)))
                 {
                     g_customPriceLineDragging = true;
