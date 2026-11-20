@@ -1311,13 +1311,14 @@ void DrawABCDPattern(string mainObjName, datetime tA, double pA, datetime tB, do
                    ? StringFormat("TH rung up %s", TH3TfName(ownerTF))
                    : "TH rung");
     }
-    // P-TH3-BAND-01 (2026-11-19, ported from MT4) - THE BOX IS THE BAND; THE STEP IS 2 BANDS = S.
+    // P-TH3-BAND-01/02 (2026-11-19, ported from MT4) - THE BOX IS THE BAND; THE STEP IS 2 BANDS = S.
     // The level ladder law: the status S: is stepSizes[0] = TH, and a 100% band is
     // P = S/2. The B box draws exactly that band, so its height IS P and the TH3
     // step is S = 2P = 2 x the box: baseUnit = 2P. 0 = OFF keeps the wave law.
     if(baseSize > 0.0) {
-        baseUnit = baseSize;
-        seedHow = StringFormat("B box = band P %.1fp", baseSize / pip0);
+        baseUnit = 2.0 * baseSize;
+        seedHow = StringFormat("B box = band P %.1fp -> step S=2P %.1fp",
+                               baseSize / pip0, baseUnit / pip0);
     }
     bool atrBasis = (baseUnit > 0);
     if(!atrBasis) baseUnit = (CD_Distance > 0 ? CD_Distance : AB_Distance) * (frequency / 100.0);
