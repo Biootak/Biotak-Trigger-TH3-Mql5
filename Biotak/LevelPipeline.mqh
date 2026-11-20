@@ -17,6 +17,8 @@
 #ifndef LEVEL_PIPELINE_MQH
 #define LEVEL_PIPELINE_MQH
 
+#include "ZoneBand_Owner.mqh"   // P-ZB-01 (MT5 port 2026-11-20): the band's ONE resolver, its seats and its drag flag (above its caller)
+
 // LevelPipe_A.mqh - LevelPipeline.mqh split 2026-09-29: exact lines 7-1438, byte-identical, zero renames.
 #ifndef LEVEL_PIPE_A_MQH
 #define LEVEL_PIPE_A_MQH
@@ -98,6 +100,17 @@ struct SZoneDefinition {
     //   FILLED   -> band, no edge      EMPTY -> edge, no band      OUTLINED -> both
     bool   filled;          // draw the band (filled rectangle)
     bool   outline;         // draw the edge (three border segments)
+    // P-ZB-01/03 (2026-11-16, MT5 port 2026-11-20): THE BAND'S OWN NUMBERS.
+    // `bandBase` is the F-FREE, pre-LINK half this band was measured from
+    // (`ZoneBandHalfWanted(ZoneBandRuler(own interval, side), heightPercent)`) - the
+    // drag divides the held distance by it, so the gesture reads the very number the
+    // paint wrote instead of re-deriving the height with its own copy of the
+    // arithmetic (Touch rule 7). `bound` is the nearer neighbour interval, recorded
+    // as the band's seat context (0 = no neighbour); the default height carries no
+    // clamp against it since P-ZB-10, and the number is kept so the seat and the
+    // witness can name what the paint saw.
+    double bandBase;
+    double bound;
 };
 
 //+------------------------------------------------------------------+
@@ -515,6 +528,19 @@ double ClampZoneHalfHeight(const double wantedHalfHeight, const double neighbour
     return (wantedHalfHeight > ceiling) ? ceiling : wantedHalfHeight;
 }
 
+// P-ZB-03 (2026-11-16, MT5 port 2026-11-20): THE NEARER NEIGHBOUR INTERVAL of a
+// band (0 = no neighbour on that side). Recorded, never applied - the band's height
+// is the one-below-rung ruler (P-ZB-19) and the hand-set sides carry no clamp
+// (P-ZB-05). Kept because the seat is the paint's own statement of what it saw.
+double ZoneNeighbourBound(const double stepBelow, const double stepAbove)
+{
+    double bound = 0.0;
+    if(MathIsValidNumber(stepBelow) && stepBelow > 0.0) bound = stepBelow;
+    if(MathIsValidNumber(stepAbove) && stepAbove > 0.0 &&
+       (bound <= 0.0 || stepAbove < bound)) bound = stepAbove;
+    return bound;
+}
+
 // The two-sided form. `stepBelow` / `stepAbove` are the intervals on the two sides
 // of the band; 0 means "no such neighbour" (the outermost level), which is not a
 // constraint. Both are validated before the comparison because a NaN would make
@@ -626,17 +652,29 @@ void BuildZonesAndLines(
             double p = GetCachedPoint();
             neighborDist = p > 0 ? p * 100 : midLevel.price * 0.001;   // ...so the product was 0 -> an invisible zone
         }
-        double zoneStepSize = (fixedZoneStepSize > 0) ? fixedZoneStepSize : neighborDist;
-        // P-UI-58/59: `neighborDist` IS the nearer of the two neighbour intervals,
-        // so this call already is the two-sided clamp the siblings below need — the
-        // midpoint line above/below the centre zone is what must stay clear.
-        double zoneHeight = ClampZoneHalfHeight(zoneStepSize * config.zoneHeightPercent * 0.5,
-                                                neighborDist);
-        
+        // P-ZB-01/19 (MT5 port 2026-11-20): THE BAND'S OWN INTERVAL, ONE RUNG DOWN,
+        // F-FREE. `neighborDist` IS the nearer of the two neighbour intervals, so the
+        // ruler already answers the two-sided question the clamp used to ask - and it
+        // answers it per band and per MODE, which is the whole point of P-ZB-19 (the
+        // old default carried a 40 % neighbour ceiling that left the dot ahead of an
+        // edge that had stopped, P-ZB-05/10). The per-side LINK factor is applied by
+        // ZoneBandLinkedHalf, ONCE, so the base stays F-free for the drag's division.
+        // `fixedZoneStepSize` (the panel's own explicit step) is not read here any
+        // more: the ruler is the one owner of the band's height on every band, the
+        // centre included, which is what makes the SS/LS and combo modes scale by
+        // construction instead of by a per-mode branch.
+        double zbStep = ZoneBandRuler(neighborDist, (aboveCount > 0) ? +1 : -1);
+        if(!(zbStep > 0.0)) zbStep = ZoneBandTriggerStep();   // cold: the chart's base interval, one rung down
+        double zbBase = ZoneBandHalfWanted(zbStep, config.zoneHeightPercent);
+        double zoneHeightUp   = ZoneBandLinkedHalf(zbBase, +1);
+        double zoneHeightDown = ZoneBandLinkedHalf(zbBase, -1);
+
         zones[zIdx].name = config.objectPrefix + config.modeName + "_Zone_Center_0";
         zones[zIdx].midPrice = midLevel.price;
-        zones[zIdx].renderTop = NormalizeDouble(midLevel.price + zoneHeight, GetCachedDigits());
-        zones[zIdx].renderBottom = NormalizeDouble(midLevel.price - zoneHeight, GetCachedDigits());
+        zones[zIdx].renderTop = NormalizeDouble(midLevel.price + zoneHeightUp, GetCachedDigits());
+        zones[zIdx].renderBottom = NormalizeDouble(midLevel.price - zoneHeightDown, GetCachedDigits());
+        zones[zIdx].bandBase = zbBase;
+        zones[zIdx].bound = neighborDist;
         zones[zIdx].logicalStep = 0;
         zones[zIdx].direction = 0;
         zones[zIdx].zoneIndex = 0;
@@ -685,14 +723,24 @@ void BuildZonesAndLines(
         if(config.zonesEnabled) {
             // P-UI-58/59: the midpoint line below this level is `stepSize / 2` away and
             // the one ABOVE it is `stepAbove / 2` — the band must fit under the NEARER.
-            double zoneHeight = ClampZoneHalfHeightBoth(zoneStepSize * config.zoneHeightPercent * 0.5,
-                                                        stepSize, stepAbove);
+            // P-ZB-03/19 (MT5 port 2026-11-20): the base and the bound are STORED and
+            // the height is the one-below-rung ruler, per side, LINK applied once - so
+            // a drag never invalidates this memoised build (P-ZB-03) and every mode
+            // scales by construction.
+            double zbStep = ZoneBandRuler(zoneStepSize, +1);
+            if(!(zbStep > 0.0)) zbStep = ZoneBandTriggerStep();
+            double zbBase = ZoneBandHalfWanted(zbStep, config.zoneHeightPercent);
+            double zbBound = ZoneNeighbourBound(stepSize, stepAbove);
+            double upH = ZoneBandLinkedHalf(zbBase, +1);
+            double dnH = ZoneBandLinkedHalf(zbBase, -1);
             
             zones[zIdx].name = config.objectPrefix + config.modeName + "_Zone_Above_" + 
                                IntegerToString(s_aboveLevels[i].logicalStep);
             zones[zIdx].midPrice = currentPrice;
-            zones[zIdx].renderTop = NormalizeDouble(currentPrice + zoneHeight, GetCachedDigits());
-            zones[zIdx].renderBottom = NormalizeDouble(currentPrice - zoneHeight, GetCachedDigits());
+            zones[zIdx].renderTop = NormalizeDouble(currentPrice + upH, GetCachedDigits());
+            zones[zIdx].renderBottom = NormalizeDouble(currentPrice - dnH, GetCachedDigits());
+            zones[zIdx].bandBase = zbBase;
+            zones[zIdx].bound = zbBound;
             zones[zIdx].logicalStep = s_aboveLevels[i].logicalStep;
             zones[zIdx].direction = 1;
             zones[zIdx].zoneIndex = i;
@@ -743,14 +791,22 @@ void BuildZonesAndLines(
         if(config.zonesEnabled) {
             // P-UI-58/59: same invariant as the Above branch, both neighbours
             // (`stepSize` is the interval above this level here, `stepBelow` the one below).
-            double zoneHeight = ClampZoneHalfHeightBoth(zoneStepSize * config.zoneHeightPercent * 0.5,
-                                                        stepBelow, stepSize);
+            // P-ZB-03/19 (MT5 port 2026-11-20): base + bound stored, the height is the
+            // one-below-rung ruler on THIS band's own interval, LINK applied once.
+            double zbStep = ZoneBandRuler(zoneStepSize, -1);
+            if(!(zbStep > 0.0)) zbStep = ZoneBandTriggerStep();
+            double zbBase = ZoneBandHalfWanted(zbStep, config.zoneHeightPercent);
+            double zbBound = ZoneNeighbourBound(stepBelow, stepSize);
+            double upH = ZoneBandLinkedHalf(zbBase, +1);
+            double dnH = ZoneBandLinkedHalf(zbBase, -1);
             
             zones[zIdx].name = config.objectPrefix + config.modeName + "_Zone_Below_" + 
                                IntegerToString(s_belowLevels[i].logicalStep);
             zones[zIdx].midPrice = currentPrice;
-            zones[zIdx].renderTop = NormalizeDouble(currentPrice + zoneHeight, GetCachedDigits());
-            zones[zIdx].renderBottom = NormalizeDouble(currentPrice - zoneHeight, GetCachedDigits());
+            zones[zIdx].renderTop = NormalizeDouble(currentPrice + upH, GetCachedDigits());
+            zones[zIdx].renderBottom = NormalizeDouble(currentPrice - dnH, GetCachedDigits());
+            zones[zIdx].bandBase = zbBase;
+            zones[zIdx].bound = zbBound;
             zones[zIdx].logicalStep = s_belowLevels[i].logicalStep;
             zones[zIdx].direction = -1;
             zones[zIdx].zoneIndex = i;
@@ -896,6 +952,22 @@ void RenderZones(
         RBridgeZoneFamilyMask(true);
         RBridgeZonesBegin();
 
+        // P-ZB-01 (MT5 port 2026-11-20): the grab seats are what THIS pass paints -
+        // a band it skips has none. The canvas is the paint on this tree, so the seat
+        // is declared HERE, in the same loop that sends the band to the bridge: one
+        // seat, one grid, exactly like the object path's own declaration below.
+        // P-ZB-06: one pair of hand-set PRICE offsets for the whole ladder, read
+        // once. 0.0 on a side = that side is unshaped and keeps the pipeline's own
+        // geometry. P-ZB-29: the offset is the OFF model's; under LINK ON the height
+        // already carries the factor (ZoneBandLinkedHalf), so the paint must not add
+        // a second projection of one edge.
+        ZoneBandSeatReset();
+        const bool   zbOffModel = !ZoneBandLinkOn();
+        const double zbUpOff = zbOffModel ? ZoneBandUpOffset() : 0.0;
+        const double zbDnOff = zbOffModel ? ZoneBandDownOffset() : 0.0;
+        const bool   zbUpShaped = (zbUpOff > 0.0);
+        const bool   zbDnShaped = (zbDnOff > 0.0);
+
         double rbPxPerPrice = 0.0;
         {
             int    rbH    = (int)ChartGetInteger(0, CHART_HEIGHT_IN_PIXELS, 0);
@@ -907,15 +979,31 @@ void RenderZones(
 
         for(int i = 0; i < zoneCount; i++)
         {
+            // P-ZB-06: the shape is applied at PAINT time (P-ZB-03) and only the
+            // side the hand set moves - an unshaped chart is byte-identical.
+            double zbTop = zones[i].renderTop;
+            double zbBot = zones[i].renderBottom;
+            if(zbUpShaped || zbDnShaped)
+            {
+                int zbDigits = GetCachedDigits();
+                if(zbUpShaped) zbTop = NormalizeDouble(zones[i].midPrice + zbUpOff, zbDigits);
+                if(zbDnShaped) zbBot = NormalizeDouble(zones[i].midPrice - zbDnOff, zbDigits);
+            }
             if(rbPxPerPrice > 0.0 &&
-               (zones[i].renderTop - zones[i].renderBottom) * rbPxPerPrice < P_P4_MIN_ZONE_PX)
+               (zbTop - zbBot) * rbPxPerPrice < P_P4_MIN_ZONE_PX)
                 continue;
-            if(zones[i].renderTop <= zones[i].renderBottom) continue;
-            if(zones[i].renderTop <= 0 || zones[i].renderBottom <= 0) continue;
+            if(zbTop <= zbBot) continue;
+            if(zbTop <= 0 || zbBot <= 0) continue;
             bool triggerHidden = (zones[i].isTrigger && !triggerEnabled);
-            RBridgeZone(zones[i].name, zones[i].renderTop, zones[i].renderBottom,
+            RBridgeZone(zones[i].name, zbTop, zbBot,
                         zones[i].zoneColor, zones[i].isTrigger, !triggerHidden,
                         zones[i].filled, zones[i].outline);
+            // The seat the press reads - the band AS PAINTED: its level, the two
+            // edges, the base the paint measured, and the ladder identity the live
+            // drag re-reads its level under (P-ZB-09). A hidden band has no seat.
+            if(!triggerHidden)
+                ZoneBandSeatAdd(zones[i].midPrice, zbTop, zbBot,
+                                zones[i].bandBase, zones[i].direction, zones[i].logicalStep);
         }
         RBridgeZonesCommit();
         return;
@@ -938,7 +1026,30 @@ void RenderZones(
             p4PxPerPrice = (double)p4H / (p4Pmax - p4Pmin);
     }
 
+    // P-ZB-01 (MT5 port 2026-11-20): the grab seats are what THIS pass paints - a
+    // band it skips has none (Touch rule 7). P-ZB-06/P-ZB-29: the shape's one source
+    // of truth, read once: under LINK ON the offset model is OFF and the height
+    // already rides the factor.
+    ZoneBandSeatReset();
+    const bool   zbOffModel = !ZoneBandLinkOn();
+    const double zbUpOff = zbOffModel ? ZoneBandUpOffset() : 0.0;
+    const double zbDnOff = zbOffModel ? ZoneBandDownOffset() : 0.0;
+    const bool   zbUpShaped = (zbUpOff > 0.0);
+    const bool   zbDnShaped = (zbDnOff > 0.0);
+
     for(int i = 0; i < zoneCount; i++) {
+        // P-ZB-06: the shape is a PRICE DISTANCE read by every band against its own
+        // level, applied HERE at paint time (P-ZB-03) so a drag never invalidates the
+        // memoised build. Only the side the hand set moves; the untouched side keeps
+        // `renderTop` / `renderBottom` bit for bit, so an unshaped chart is identical.
+        double zTop = zones[i].renderTop;
+        double zBot = zones[i].renderBottom;
+        if(zbUpShaped || zbDnShaped)
+        {
+            int zbDigits = GetCachedDigits();
+            if(zbUpShaped) zTop = NormalizeDouble(zones[i].midPrice + zbUpOff, zbDigits);
+            if(zbDnShaped) zBot = NormalizeDouble(zones[i].midPrice - zbDnOff, zbDigits);
+        }
         // P-VIEW-01 (2026-09-29) — THE CULL DECIDES PAINT, THE VIEWPORT NEVER OWNS
         // VISIBILITY. It used to write `SetPipelineZoneVisibility(name,false)` here,
         // i.e. the window HID the band — and a hidden object is only shown again by
@@ -961,7 +1072,7 @@ void RenderZones(
         // re-decided by the same frame that sees the scale change.
 
         if(p4PxPerPrice > 0.0 &&
-           (zones[i].renderTop - zones[i].renderBottom) * p4PxPerPrice < P_P4_MIN_ZONE_PX)
+           (zTop - zBot) * p4PxPerPrice < P_P4_MIN_ZONE_PX)
         {
             SetPipelineZoneVisibility(zones[i].name, false);
             continue;
@@ -1030,7 +1141,7 @@ void RenderZones(
         // direction pays these; the hide direction pays the masks above).
         if(zones[i].isTrigger && g_triggerPressMs != 0) g_triggerPressReached++;
         
-        if(zones[i].renderTop <= zones[i].renderBottom) continue;
+        if(zTop <= zBot) continue;
         
         {
             // P-UI-62: the two halves of the picture, transmitted as TWO flags.
@@ -1039,8 +1150,8 @@ void RenderZones(
             // the BORDER / BORDER WIDTH settings apply wherever an edge is drawn.
             SZoneCreationRequest request = ZoneRequestNew();   // P-UI-131h
             request.name = zones[i].name;
-            request.topPrice = zones[i].renderTop;
-            request.bottomPrice = zones[i].renderBottom;
+            request.topPrice = zTop;
+            request.bottomPrice = zBot;
             request.zoneColor = zones[i].zoneColor;
             // P-UI-131m: the band's OWN opacity, read live next to the border rows
             // below - a trigger band is faded by card 0's TRANSPARENCY, a structure
@@ -1070,6 +1181,10 @@ void RenderZones(
             // P-PERF-32b: a band whose overlay is OFF is created/updated in place
             // and stays MASKED - the render never shows what the switch turned off.
             SetPipelineZoneVisibility(zones[i].name, !triggerHidden);
+            // P-ZB-01: the seat the press reads - the band AS PAINTED (Touch rule 7).
+            if(!triggerHidden)
+                ZoneBandSeatAdd(zones[i].midPrice, zTop, zBot,
+                                zones[i].bandBase, zones[i].direction, zones[i].logicalStep);
         }
     }
 }

@@ -320,6 +320,32 @@ void HandsetHandleAt(const string hn, const double price, const string bmp)
    int half = (bmp == CP_HANDLE_RES) ? CP_HANDLE_HALF : HANDSET_HANDLE_HALF;
    HandsetHandleAtXY(hn, w / 2, y, half, bmp);
 }
+
+// P-ZB-04 (2026-11-16, MT5 port 2026-11-20): the SAME projection with an X the
+// caller owns. The zone band's dot rides the CURSOR's column, not the chart's
+// horizontal middle - a dot parked at the middle can end up under an open panel,
+// where it can neither be seen nor pressed. The seat, the z rung, the BMPFILE
+// re-push and the change-guard all stay in HandsetHandleAtXY - this is the same
+// ONE writer with a different `cx` (Touch rule 7: one seat, never a second grid).
+void HandsetHandleAtPx(const string hn, const double price, const int x, const string bmp)
+{
+   int w = (int)ChartGetInteger(0, CHART_WIDTH_IN_PIXELS, 0);
+   int h = (int)ChartGetInteger(0, CHART_HEIGHT_IN_PIXELS, 0);
+   double pmax = ChartGetDouble(0, CHART_PRICE_MAX);
+   double pmin = ChartGetDouble(0, CHART_PRICE_MIN);
+   if(w <= 0 || h <= 0 || !(pmax > pmin) || !(price > 0.0) || !MathIsValidNumber(price))
+   {
+      HandsetHandleAtXY(hn, HANDSET_HANDLE_PARK, HANDSET_HANDLE_PARK, HANDSET_HANDLE_HALF, bmp);
+      return;
+   }
+   int y = (int)(((pmax - price) / (pmax - pmin)) * (double)h);
+   int half = (bmp == CP_HANDLE_RES) ? CP_HANDLE_HALF : HANDSET_HANDLE_HALF;
+   int cx = x;                       // the art must stay WHOLE on the chart
+   if(cx < half) cx = half;          // a clipped disc reads as a dead control
+   if(cx > w - half) cx = w - half;
+   HandsetHandleAtXY(hn, cx, y, half, bmp);
+}
+
 static bool g_customPriceLineCreated = false;
 static double g_customTHStartPrice = 0.0;
 static ENUM_TH_START_POINT_TYPE g_thStartPointType = TH_START_POINT_PREVIOUS_CLOSE;
@@ -407,6 +433,44 @@ void StepOverrideFactorSet(const double factor)
    double clamped = MathMax(0.05, MathMin(20.0, factor));
    g_stepOverrideFactor = clamped;
    GlobalVariableSet(StepOverrideFactorName(), clamped);
+}
+
+// P-ZB-22/P-ZB-29 (2026-11-18/19, MT5 port 2026-11-20) — THE BELOW SIDE'S OWN
+// FACTOR. The band's level rides the ABOVE factor (`offset = stepSizes[0]*0.5`),
+// but the SIDE the hand takes decides which factor a LINK drag writes, and the
+// rung-1 handle already owns that rule (P-S1-SIDE). One reader, one writer, and
+// a seeded key so a build that has never written it answers 1.0 exactly like the
+// above side.
+string StepOverrideFactorBelowName() { return "Biotak_StepFactorB_" + GetCachedChartIdStr(); }
+
+static double g_stepOverrideFactorBelow = 1.0;
+static bool   s_s1BelowSeeded = false;
+
+double StepOverrideFactorBelow()
+{
+   if(!s_s1BelowSeeded)
+   {
+      s_s1BelowSeeded = true;
+      if(!GlobalVariableCheck(StepOverrideFactorBelowName()) &&
+         GlobalVariableCheck(StepOverrideFactorName()))
+         GlobalVariableSet(StepOverrideFactorBelowName(), GlobalVariableGet(StepOverrideFactorName()));
+   }
+   if(GlobalVariableCheck(StepOverrideFactorBelowName()))
+   {
+      double v = GlobalVariableGet(StepOverrideFactorBelowName());
+      if(v > 0.0 && MathIsValidNumber(v)) g_stepOverrideFactorBelow = v;
+   }
+   if(!(g_stepOverrideFactorBelow > 0.0) || !MathIsValidNumber(g_stepOverrideFactorBelow))
+      g_stepOverrideFactorBelow = 1.0;
+   return g_stepOverrideFactorBelow;
+}
+
+void StepOverrideFactorBelowSet(const double factor)
+{
+   if(!MathIsValidNumber(factor) || factor <= 0.0) return;
+   double clamped = MathMax(0.05, MathMin(20.0, factor));
+   g_stepOverrideFactorBelow = clamped;
+   GlobalVariableSet(StepOverrideFactorBelowName(), clamped);
 }
 
 // The ONE clearer: custom-price mode OFF and the R reset land here.
