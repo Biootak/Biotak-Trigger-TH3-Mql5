@@ -1006,6 +1006,39 @@ void RenderZones(
                                 zones[i].bandBase, zones[i].direction, zones[i].logicalStep);
         }
         RBridgeZonesCommit();
+#ifndef BUILD_LITE
+        // P-ZB-01 (MT5 port 2026-11-20): the seats are the gesture's whole world, so the
+        // paint says how many it declared and from which base - once per 500 ms and only
+        // when the answer MOVES. A drag with no seats would otherwise read as «درگ نمیشه»
+        // with nothing to measure (AGENTS: a witness is a number, not adjectives).
+        {
+            static int  s_zbSeatWit = -1;
+            static uint s_zbSeatWitMs = 0;
+            uint zbSeatNow = GetTickCount();
+            if(ZoneBandSeatCount() != s_zbSeatWit && zbSeatNow - s_zbSeatWitMs >= 500)
+            {
+                s_zbSeatWit = ZoneBandSeatCount();
+                s_zbSeatWitMs = zbSeatNow;
+                SZoneBandSeat zbWitSeat;
+                string zbWitDot = "";
+                for(int zw = 0; zw < ZoneBandSeatCount(); zw++)
+                {
+                    if(!ZoneBandSeatAt(zw, zbWitSeat)) continue;
+                    if(zbWitSeat.dir != 0) continue;   // P-ZB-08: the door band
+                    zbWitDot = " door=lvl " + DoubleToString(zbWitSeat.level, GetCachedDigits()) +
+                               " top " + DoubleToString(zbWitSeat.top, GetCachedDigits()) +
+                               " bot " + DoubleToString(zbWitSeat.bottom, GetCachedDigits()) +
+                               " base " + DoubleToString(zbWitSeat.base, GetCachedDigits());
+                    break;
+                }
+                DrawStripDiagEmit("[zb] seats=" + IntegerToString(ZoneBandSeatCount()) +
+                                  " link=" + IntegerToString(ZoneBandLinkOn() ? 1 : 0) +
+                                  " up=" + DoubleToString(ZoneBandUpOffset(), GetCachedDigits()) +
+                                  " dn=" + DoubleToString(ZoneBandDownOffset(), GetCachedDigits()) +
+                                  zbWitDot);
+            }
+        }
+#endif
         return;
     }
 #endif
