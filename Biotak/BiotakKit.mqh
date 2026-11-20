@@ -241,7 +241,17 @@ int SetMidZonesVisible(const bool on)
          // the signature without ever rendering the zone family).
          g_redrawTHLevelsNeeded = true;
          g_renderAllNeeded      = true;
-         ScheduleHeavyFrame("zone-build");
+         // P-PERF-117 was WRONG to trust the scheduler here. MEASURED 2026-11-20 on
+         // XAUUSDb M5: the family OFF at 13:55:50, ON at 14:05:02 (en=1, 289 zones,
+         // stale_before=1) - and between those two presses NO `[P-ZN] RenderZones`
+         // line and NO coop `heavy-frame` job ran at all, so the chart stayed bare
+         // for as long as the user watched («این روشن میکنم اصلا بالا نمیاد»). The
+         // earlier ON (13:54:54) did paint, but 28 s late. A scheduled frame is a
+         // maybe; MT4's press is a synchronous render, and that is what this is.
+         // Cost: ONE forced frame per discrete ON press (the same frame the object
+         // path's REFRESH_BUFFERS already pays) instead of a schedule that delivered
+         // zero frames in 12 s.
+         if(g_initialized) RedrawAllObjects(true);
       }
       _LOG_GATE_W Print("[P-UI-224] MID ZONES press on=", (on?1:0),
             " stale_before=", (wasStale?1:0), " zoneShow=", (g_rbrZoneShow?1:0),
