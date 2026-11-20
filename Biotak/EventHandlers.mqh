@@ -6088,6 +6088,11 @@ bool GestureToolOwnsMouse()
 #endif
     return false;
 }
+// P-ZB-01 (MT5 port 2026-11-20): the zone band's own drag. It sits ABOVE the
+// router for the same reason MT4's file does - MQL resolves a call top-down - and
+// AFTER the arbiter above, whose answer it asks.
+#include "EventHandlers_ZoneEdge.mqh"
+
 void RoutCustomPriceGesture(const int id, const long &lparam, const double &dparam, const string &sparam)
 {
     if(id == CHARTEVENT_MOUSE_MOVE &&
@@ -6750,6 +6755,10 @@ void OnChartEventHandler(const int id, const long &lparam, const double &dparam,
            // styled is left exactly as MT4 drew it (the memory answers "untouched").
            DrawStyleApplyOnCreate(sparam);
            CustomPriceForeignDrawSeen();
+           // P-UI-231 (MT5 port 2026-11-20): a native tool creates on the PRESS, after
+           // the band named its candidate edge. The create proves the hand was the
+           // terminal's, so every writable number goes back to the grab snapshot.
+           ZoneBandRollbackGrab();
        }
        //--- P-DRAW-128 (2026-10-13): every drawing's colour is witnessed from birth â€”
        //--- styled (we know what it was just given) or the terminal's own (a kind we
@@ -7926,6 +7935,9 @@ void OnChartEventHandler(const int id, const long &lparam, const double &dparam,
     // EventHandlers_Router_Gesture.mqh, called at the exact seat it held.
     uint _usCpT = CompatUsNow();
     RoutCustomPriceGesture(id, lparam, dparam, sparam);
+    // P-ZB-01 (MT5 port 2026-11-20): the band takes only what neither the line nor
+    // the rung wanted - PRIORITY IS THE CALL ORDER, exactly like MT4's router seat.
+    RoutZoneBandGesture(id, lparam, dparam, sparam);
     s_usCp = CompatUsNow() - _usCpT;
 
     //  
