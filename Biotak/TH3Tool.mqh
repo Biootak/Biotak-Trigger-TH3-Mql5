@@ -1587,6 +1587,9 @@ void UpdateAllTH3Objects() {
     // settings press on a chart with no patterns paid a full chart repaint for
     // zero objects. This is the same early-out the Tools ring toggle needs,
     // because it calls this on every press.
+    // P-TH3-BAND-04 (ported): the B box is its OWN surface - render its ladder
+    // ABOVE the no-pattern out below, so a chart with only a box draws rungs.
+    TH3BaseLadderRender();
     if(patCount <= 0) return;
     for(int i = 0; i < patCount; i++) {
         string patName = g_th3Patterns.items[i].name;
@@ -4007,6 +4010,12 @@ void TH3CompletePattern()
 #define TH3_BASE_EDITOR   "TH3_BaseEditor"
 #define TH3_BASE_MARK_1   "TH3_BaseMark_1"
 
+// P-TH3-BAND-04 (2026-11-20, ported from MT4): the B box is a ladder on its
+// own, no ABCD pattern required. Included HERE, after TH3_BASE_EDITOR and
+// after the TH3/ + ZoneFactory + PerformanceOptimizations dependencies, so
+// the module sees every symbol it reads. Lite compiles TH3Tool.mqh out.
+#include "TH3Tool_BandLadder.mqh"
+
 bool     s_th3BaseMarkArmed = false;
 bool     s_th3BaseMarkHas1  = false;
 datetime s_th3BaseMarkT1    = 0;
@@ -4158,6 +4167,7 @@ void TH3BaseMarkDragMove(const int mx, const int my)
     if(ct == s_bmPrevT && cp == s_bmPrevP) return;   // dust gate: move only on change
     s_bmPrevT = ct; s_bmPrevP = cp;
     TH3BaseEditorShow(s_th3BaseMarkT1, s_th3BaseMarkP1, ct, cp);
+    TH3BaseLadderRender();   // P-TH3-BAND-04: the ladder grows under the hand
     ThrottledChartRedraw();
 }
 
@@ -4224,7 +4234,7 @@ void TH3BaseEditorShow(const datetime t1, const double p1,
 // centre, applies the new height around them; builds the band when missing.
 void TH3BaseEditorSync()
 {
-    if(g_th3BaseRangePips <= 0) { ObjectDelete(0, TH3_BASE_EDITOR); return; }
+    if(g_th3BaseRangePips <= 0) { ObjectDelete(0, TH3_BASE_EDITOR); TH3BaseLadderSweep(); return; }
     double pip = GetCachedPipSize();
     if(pip <= 0) pip = Point;
     double h = g_th3BaseRangePips * pip;
@@ -4254,6 +4264,7 @@ void TH3BaseEditorSync()
         if(t1 <= 0 || t2 <= 0 || center <= 0) return;
     }
     TH3BaseEditorShow(t1, center + 0.5 * h, t2, center - 0.5 * h);
+    TH3BaseLadderRender();   // P-TH3-BAND-04: the typed/restored number re-steps it
 }
 
 // Native resize: read the LIVE anchors (never write the band here) and let
@@ -4293,6 +4304,7 @@ void TH3BaseEditorOnDrag()
     if(MathAbs(bpips - g_th3BaseRangePips) < 0.5) return;   // dust
     g_th3BaseRangePips = bpips;
     RuntimeSettingsSaveOverridesThrottled();   // OV_PBP now
+    TH3BaseLadderRender();   // P-TH3-BAND-04: rungs follow the live anchors
     UpdateAllTH3Objects();
 }
 
@@ -4367,6 +4379,7 @@ void TH3BaseEditorOnDelete()
     if(g_th3BaseRangePips <= 0) return;
     g_th3BaseRangePips = 0.0;
     RuntimeSettingsSaveOverridesThrottled();
+    TH3BaseLadderSweep();   // P-TH3-BAND-04: one family, one sweep
     UpdateAllTH3Objects();
     Print("TH3: base editor deleted - BASE PIPS back to OFF (pattern TF ATR).");
 }
@@ -4635,6 +4648,12 @@ void OnABCDMouseEvent(int id, long lparam, double dparam, string sparam) {
             s_bandDragName = "";
             ChartViewLockRelease();
         }
+        // P-TH3-BAND-07 (ported from MT4): the ladder follows the HAND, not the
+        // release. Four property reads + four compares per held move, and only
+        // while the button is down; the render's memo keeps a still box free.
+        if(leftButtonDown && !TH3SessionActive() && !TH3BaseMarkArmed()
+           && TH3BaseLadderGeometryMoved())
+            TH3BaseLadderRender();
         if(rightButtonDown && TH3SessionActive()) {
             TH3SessionCancel();
             return;
