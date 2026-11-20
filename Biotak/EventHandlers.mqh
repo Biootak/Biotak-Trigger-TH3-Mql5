@@ -6078,7 +6078,9 @@ bool GestureToolOwnsMouse()
     // P-UI-230b: a SIZING gesture of a committed drawing sets ViewOwned while
     // SessionActive is already false. ViewOwned is a superset — ask it.
     if(HRayViewOwned() || PathViewOwned()) return true;
+#ifndef BUILD_LITE
     if(LegMeasureViewOwned()) return true;
+#endif
     return false;
 }
 void RoutCustomPriceGesture(const int id, const long &lparam, const double &dparam, const string &sparam)
