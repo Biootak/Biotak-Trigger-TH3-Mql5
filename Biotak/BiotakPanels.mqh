@@ -2275,6 +2275,9 @@ void PnlSpecBuild(const int item)
        PnlSpecAdd(5, PNL_K_LEGACY, 7, 1, "tag");
        PnlSpecAdd(5, PNL_K_SEC, -1, 0, "", "", "BASE", 1);
        PnlSpecAdd(5, PNL_K_LEGACY, 8, 1, "sigma");
+       // P-TH3-BAND-09 (ported): the B box's OHLC magnet switch.
+       PnlSpecAdd(5, PNL_K_SEC, -1, 0, "", "", "MAGNET", 1);
+       PnlSpecAdd(5, PNL_K_LEGACY, 9, 1, "crosshair");
     }
    else if(item == 6)   // HTF CANDLES — 13 settings / 14 display rows
    {                    // the 4 colours fold into ONE .cset row
@@ -3585,7 +3588,9 @@ void PnlSetDef(const int item,const int row,int &kind,string &label,
        // 0 = OFF: the pattern timeframe's own ATR answers (the shipped default
        // before this knob). Same bound the load clamp reads, so the slider can
        // always reproduce what it saved.
-       else             { label="BASE PIPS"; minV=0; maxV=2000; step=1; unit="p"; }
+       else if(row==8)  { label="BASE PIPS"; minV=0; maxV=2000; step=1; unit="p"; }
+       // P-TH3-BAND-09 (ported): the B box's OHLC magnet - ON by default.
+       else             { kind=1; label="MAGNET"; }
     }
    else if(item==6)   // HTF CANDLES
    {
@@ -4441,6 +4446,7 @@ double PnlDefValSet(const int item,const int row)
                if(row==4) return (int)FactoryDefault(FF_TH3_STYLE);
                if(row==7) return (FactoryDefault(FF_TH3_SHOW_LABELS)>0.5)?1.0:0.0;
                if(row==8) return FactoryDefault(FF_TH3_PIVOT_BASE);   // P-TH3-PB-MAN (0 = OFF, the pattern TF's own ATR)
+       if(row==9) return FactoryDefault(FF_ENABLE_MAGNET);    // P-TH3-BAND-09 (ON by default)
                return 3;
        case 6: if(row==0) return 0.0;                   // HTF off by default
               if(row==1)
@@ -4705,6 +4711,7 @@ double PnlCurrentSet(const int item,const int row)
                if(row==4) return (int)g_th3Style;
                if(row==7) return g_showTH3Labels?1.0:0.0;
                if(row==8) return g_th3BaseRangePips;   // P-TH3-PB-MAN (0 = OFF, the pattern TF's own ATR)
+               if(row==9) return g_enableMagnet?1.0:0.0;  // P-TH3-BAND-09
                return 0;
        case 6: if(row==0) return g_UI.showHTF?1.0:0.0;
                if(row==1) return HTFOptionFromPeriod(g_HTFPeriod);
@@ -5106,6 +5113,8 @@ int PnlApplySet(const int item,const int row,const double v)
          // P-TH3-PB-UI: typing also re-projects the editor band around its
          // own centre (0 deletes it) — the band and the row never disagree.
          else if(row==8)  { g_th3BaseRangePips=MathMax(0.0,v); TH3BaseEditorSync(); flags=REFRESH_TH3; }
+         // P-TH3-BAND-09 (ported): the magnet paints nothing - no REFRESH_TH3.
+         else if(row==9)  { g_enableMagnet=(v>0.5); RuntimeSettingsSaveOverridesThrottled(); }
          break;
        case 6:   // HTF CANDLES
          // P-HTF-PROBE (2026-09-30, Touch rule 5): "the shadow vanished and the body

@@ -72,6 +72,8 @@
 #include "TH3/TH3PatternStore.mqh"
 #include "TH3/TH3Controller.mqh"
 #include "TH3/TH3Renderer.mqh"
+// P-TH3-BAND-09 (ported): the OHLC magnet's ONE owner, above every consumer.
+#include "MagnetSnap.mqh"
 
 // Registry state for fast TH3 bulk updates (avoids chart-wide scans)
 static string g_th3PatternRegistry[];
@@ -4048,6 +4050,86 @@ bool     s_bandDragLockHeld = false;  // raw lock held by THIS gesture
 // a press that misses by a hair starts the chart scrolling under the hand).
 bool     s_bandPressDown   = false;   // left button seen down on the move stream
 
+// P-TH3-BAND-09 (ported): the press baseline names the moved edge at release.
+bool     s_bandPressSnap = false;
+double   s_bandPressP1   = 0.0;
+double   s_bandPressP2   = 0.0;
+
+void TH3BaseBandPressSnapshot()
+{
+   if(ObjectFind(0, TH3_BASE_EDITOR) < 0) { s_bandPressSnap = false; return; }
+   double p1 = ObjectGetDouble(0, TH3_BASE_EDITOR, OBJPROP_PRICE, 0);
+   double p2 = ObjectGetDouble(0, TH3_BASE_EDITOR, OBJPROP_PRICE, 1);
+   s_bandPressSnap = (p1 > 0.0 && p2 > 0.0);
+   s_bandPressP1 = p1;
+   s_bandPressP2 = p2;
+}
+
+// The one reusable edge snap - every door that places/moves a TH3 edge asks it.
+double TH3BaseMagnetPrice(const datetime t, const double price)
+{
+   if(!inpEnableMagnet || t <= 0 || price <= 0.0) return price;
+   double distPx = -1.0;
+   int which = -1;
+   double out = MagnetSnapPriceAt(t, price, g_magnetSensitivityPips,
+                                  MAGNET_SNAP_OHLC, distPx, which);
+   if(which < 0 || out == price) return price;
+   TH3BaseLadderWitness("[P-TH3-BAND-09] magnet which=" + IntegerToString(which) +
+                        " px=" + DoubleToString(distPx, 1) +
+                        " from=" + DoubleToString(price, GetCachedDigits()) +
+                        " to=" + DoubleToString(out, GetCachedDigits()));
+   return out;
+}
+
+// The BAND's resize settle: name the moved edge from the press snapshot.
+bool TH3BaseBandMagnetSettle()
+{
+   if(!s_bandPressSnap) return false;
+   s_bandPressSnap = false;
+   if(!inpEnableMagnet) return false;
+   if(ObjectFind(0, TH3_BASE_EDITOR) < 0) return false;
+   datetime t1 = (datetime)ObjectGetInteger(0, TH3_BASE_EDITOR, OBJPROP_TIME, 0);
+   datetime t2 = (datetime)ObjectGetInteger(0, TH3_BASE_EDITOR, OBJPROP_TIME, 1);
+   double a = ObjectGetDouble(0, TH3_BASE_EDITOR, OBJPROP_PRICE, 0);
+   double b = ObjectGetDouble(0, TH3_BASE_EDITOR, OBJPROP_PRICE, 1);
+   if(t1 <= 0 || t2 <= 0 || a <= 0.0 || b <= 0.0) return false;
+   double pip = GetCachedPipSize();
+   if(pip <= 0.0) pip = Point;
+   double tol = 0.5 * pip;
+   bool aMoved = (MathAbs(a - s_bandPressP1) > tol);
+   bool bMoved = (MathAbs(b - s_bandPressP2) > tol);
+   if(!aMoved && !bMoved) return false;
+   if(aMoved && bMoved)
+   {
+      double dA = a - s_bandPressP1;
+      double dB = b - s_bandPressP2;
+      if(MathAbs(dA - dB) <= tol) return false;   // whole box moved: not a resize
+      if(MathAbs(dA) >= MathAbs(dB)) bMoved = false;
+      else                           aMoved = false;
+   }
+   double distPx = -1.0;
+   int which = -1;
+   double snapped = 0.0;
+   if(aMoved)
+      snapped = MagnetSnapPriceAt(t1, a, g_magnetSensitivityPips, MAGNET_SNAP_OHLC, distPx, which);
+   else
+      snapped = MagnetSnapPriceAt(t2, b, g_magnetSensitivityPips, MAGNET_SNAP_OHLC, distPx, which);
+   if(which < 0) return false;
+   if(aMoved) a = snapped; else b = snapped;
+   double top = MathMax(a, b), bot = MathMin(a, b);
+   if(TH3BasePipsFromPrices(top, bot, pip) < 1.0) return false;
+   TH3BaseEditorShow(t1, top, t2, bot);
+   double ra = ObjectGetDouble(0, TH3_BASE_EDITOR, OBJPROP_PRICE, 0);
+   double rb = ObjectGetDouble(0, TH3_BASE_EDITOR, OBJPROP_PRICE, 1);
+   TH3BaseLadderWitness("[P-TH3-BAND-09] settle side=" + (aMoved ? "top" : "bot") +
+                        " which=" + IntegerToString(which) +
+                        " px=" + DoubleToString(distPx, 1) +
+                        " to=" + DoubleToString(snapped, GetCachedDigits()) +
+                        " read=" + DoubleToString(ra, GetCachedDigits()) + "/" +
+                                  DoubleToString(rb, GetCachedDigits()));
+   return true;
+}
+
 bool TH3BaseMarkArmed() { return s_th3BaseMarkArmed; }
 
 // P-TH3-PB-LOCK (2026-09-22) — the press-drag's view ownership, named for
@@ -4104,7 +4186,10 @@ void TH3BaseMarkCommit(const datetime t1, const double p1,
 {
     double pip = GetCachedPipSize();
     if(pip <= 0) pip = Point;
-    double bpips = TH3BasePipsFromPrices(p1, p2, pip);
+    double m1 = TH3BaseMagnetPrice(t1, p1);
+    double m2 = TH3BaseMagnetPrice(t2, p2);
+    double bpips = TH3BasePipsFromPrices(m1, m2, pip);
+    if(bpips < 1.0) { m1 = p1; m2 = p2; bpips = TH3BasePipsFromPrices(m1, m2, pip); }
     if(bpips < 1.0) {
         Print("TH3: base mark ignored - edges less than 1 pip apart, click again.");
         return;   // stay armed on the SAME first edge
@@ -4116,7 +4201,7 @@ void TH3BaseMarkCommit(const datetime t1, const double p1,
     s_bmPrevT = 0; s_bmPrevP = 0.0;
     ObjectDelete(0, TH3_BASE_MARK_1);
     RuntimeSettingsSaveOverridesThrottled();   // OV_PBP now
-    TH3BaseEditorShow(t1, p1, t2, p2);
+    TH3BaseEditorShow(t1, m1, t2, m2);
     UpdateAllTH3Objects();   // re-steps every pattern (ends in a repaint)
     Print("TH3: base marked - ", DoubleToString(bpips, 1), " pips (BASE PIPS saved).");
 }
@@ -4166,6 +4251,7 @@ void TH3BaseMarkDragMove(const int mx, const int my)
     s_bmDragMoved = true;
     if(ct == s_bmPrevT && cp == s_bmPrevP) return;   // dust gate: move only on change
     s_bmPrevT = ct; s_bmPrevP = cp;
+    cp = TH3BaseMagnetPrice(ct, cp);   // P-TH3-BAND-09: the preview lands on OHLC
     TH3BaseEditorShow(s_th3BaseMarkT1, s_th3BaseMarkP1, ct, cp);
     TH3BaseLadderRender();   // P-TH3-BAND-04: the ladder grows under the hand
     ThrottledChartRedraw();
@@ -4297,11 +4383,17 @@ void TH3BaseEditorOnDrag()
     }
     double a = ObjectGetDouble(0, TH3_BASE_EDITOR, OBJPROP_PRICE, 0);
     double b = ObjectGetDouble(0, TH3_BASE_EDITOR, OBJPROP_PRICE, 1);
+    bool magnetSettled = TH3BaseBandMagnetSettle();
+    if(magnetSettled)
+    {
+        a = ObjectGetDouble(0, TH3_BASE_EDITOR, OBJPROP_PRICE, 0);
+        b = ObjectGetDouble(0, TH3_BASE_EDITOR, OBJPROP_PRICE, 1);
+    }
     double pip = GetCachedPipSize();
     if(pip <= 0) pip = Point;
     double bpips = TH3BasePipsFromPrices(a, b, pip);
     if(bpips <= 0) return;
-    if(MathAbs(bpips - g_th3BaseRangePips) < 0.5) return;   // dust
+    if(!magnetSettled && MathAbs(bpips - g_th3BaseRangePips) < 0.5) return;   // dust
     g_th3BaseRangePips = bpips;
     RuntimeSettingsSaveOverridesThrottled();   // OV_PBP now
     TH3BaseLadderRender();   // P-TH3-BAND-04: rungs follow the live anchors
@@ -4613,11 +4705,12 @@ void OnABCDMouseEvent(int id, long lparam, double dparam, string sparam) {
         // not ours (the band has no fill); the chart keeps it. The release
         // edge below (the s_bandDragLockHeld branch) hands the view back on
         // the first move with no button-down.
-        if(!TH3SessionActive() && !TH3BaseMarkArmed()) {
-            if(leftButtonDown && !s_bandPressDown) {
-                s_bandPressDown = true;
-                if(!s_bandDragLockHeld
-                   && TH3BaseBandPressHit((int)lparam, (int)dparam)) {
+        if(leftButtonDown && !s_bandPressDown) {
+            s_bandPressDown = true;
+            TH3BaseBandPressSnapshot();   // P-TH3-BAND-09: press baseline, unconditional
+            if(!TH3SessionActive() && !TH3BaseMarkArmed()
+               && !s_bandDragLockHeld
+               && TH3BaseBandPressHit((int)lparam, (int)dparam)) {
                     s_bandDragLive = true;
                     s_bandDragName = TH3_BASE_EDITOR;
                     s_bandDragMs = GetTickCount();
@@ -4625,7 +4718,6 @@ void OnABCDMouseEvent(int id, long lparam, double dparam, string sparam) {
                     ChartViewLockAcquire();
                 }
             }
-        }
         // The button mirror is UNCONDITIONAL: arming/cancelling B while the
         // button is already down must not eat the next press edge.
         if(!leftButtonDown && s_bandPressDown) s_bandPressDown = false;
