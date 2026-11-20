@@ -48,6 +48,9 @@
 // TH3TOOL-ON (2026-09-19): restored from TH3TOOL-OFF.
 #resource "\\Files\\Icons\\custom_off.bmp"
 #resource "\\Files\\Icons\\custom_on.bmp"
+// P-BASEMARK-01 (ported): the B-key base mark face - a box with its middle level.
+#resource "\\Files\\Icons\\basemark_off.bmp"
+#resource "\\Files\\Icons\\basemark_on.bmp"
 #resource "\\Files\\Icons\\leg_off.bmp"
 #resource "\\Files\\Icons\\leg_on.bmp"
 #resource "\\Files\\Icons\\pin_off.bmp"
@@ -207,6 +210,8 @@
 #define CIR_SESSIONS        19  // P-SESS — Sessions Zones (ring cell + card 15): the master
                                 // switch lives in g_sessMaster; the card holds zones, days
                                 // and the countdown
+// P-BASEMARK-01 (ported): the B-key BASE MARK - the ABCD cell's seat (13).
+#define CIR_BASEMARK        21
 
 //--- Tools sub-menu (sub-menu under Tools) — SCALABLE LADDER
 // FACTORBTN-OFF: Factor button retired (was 2) — its settings live inline in
@@ -1194,6 +1199,12 @@ void PrimeUIStatesShadow()
 // stays on `CircFeatureOn`, so a press is still an inversion of its own switch.
 bool CircFeatureOn(const int i)
 {
+   // P-BASEMARK-01 (ported): the light IS the armed two-click base mark.
+#ifndef BUILD_LITE
+   if(i == CIR_BASEMARK)        return TH3BaseMarkArmed();
+#else
+   if(i == CIR_BASEMARK)        return false;
+#endif
    if(i == CIR_ZONES)           return g_showMidZones;
    if(i == CIR_TRIGGER)         return g_triggerLevelsEnabled;
    if(i == CIR_ATR)             return g_atrLabelsVisible;
@@ -1290,6 +1301,8 @@ string CircIconRes(const int i, const bool on)
    // VIEWLOCK-OFF: else if(i == CIR_VLOCK) base = "box";   // View lock — `box` was a
    //   PADLOCK (ART.box in tools/gen-th3-icons.js), never a rectangle; retired 2026-09-14.
    else if(i == CIR_TH3)        base = "custom";  // TH3 tool/gauge icon   // TH3TOOL-ON (2026-09-19)
+   // P-BASEMARK-01 (ported): the base mark wears the BAND (a box with a middle level).
+   else if(i == CIR_BASEMARK)   base = "basemark";
    else if(i == CIR_HTF)        base = "htf";     // HTF candle icon
    else if(i == CIR_PIN)        base = "pin";     // Pin icon
     else if(i == CIR_STEP_OVERRIDE)   base = "step";    // Step mode override icon
@@ -1344,6 +1357,11 @@ string CircCardIcon(const int item, const bool on)
 
 string CircBadgeText(const int i)
 {
+#ifndef BUILD_LITE
+    if(i == CIR_BASEMARK)        return TH3BaseMarkArmed() ? "Drawing" : "Ready";
+#else
+    if(i == CIR_BASEMARK)        return "Ready";
+#endif
    if(i == CIR_ZONES)           return g_showMidZones ? "On" : "";
    if(i == CIR_TRIGGER)         return IntegerToString(inpMaxLevels);
    if(i == CIR_ATR)             return g_atrLabelsVisible ? "On" : "";
@@ -1535,7 +1553,8 @@ string CircItemTooltip(const int i)
       // AB=CD session was reachable only from the V key. The status fragment is
       // the item's own state, so the tip says what the NEXT press does instead
       // of what one flag is set to.
-      case CIR_TH3:             return "TH3 Movement Step · " + CircTooltipStatus(i);   // TH3TOOL-ON (2026-09-19)
+      case CIR_BASEMARK:        return "Step (B) - " + CircTooltipStatus(i);   // P-BASEMARK-01 (ported)
+ case CIR_TH3:             return "TH3 Movement Step · " + CircTooltipStatus(i);   // TH3TOOL-ON (2026-09-19)
       case CIR_HTF:             return "HTF Candles · " + CircTooltipStatus(i);
       case CIR_PIN:             return "Custom Price Pin · " + CircTooltipStatus(i);
        case CIR_STEP_OVERRIDE:   return "Step Mode · " + CircTooltipStatus(i);
@@ -5171,9 +5190,17 @@ int RingFeatureClick(const int feat)
    //   // decision (enable + mode repairs + the session itself) lives in
    //   // `CircArmTH3Draw`; the ENABLED switch this branch used to flip is the
    //   // TH3 TOOL card's row 0.
-   //   refreshFlags = CircArmTH3Draw();
-   //}
-    else if(feat == CIR_HTF)
+    //   refreshFlags = CircArmTH3Draw();
+    //}
+    // P-BASEMARK-01 (ported): seat 13's new owner - the B-key base mark.
+#ifndef BUILD_LITE
+    else if(feat == CIR_BASEMARK)
+    {
+       TH3BaseMarkToggle();
+       refreshFlags = REFRESH_NONE;
+    }
+#endif
+     else if(feat == CIR_HTF)
     {
        SetHTFVisible(!g_UI.showHTF);
       // P-UI-40b (2026-09-13): the HTF card's row 0 displays THIS flag, and this

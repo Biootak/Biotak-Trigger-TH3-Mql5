@@ -33,7 +33,8 @@
 #define CAT_TH         10
 #define CAT_HTF        11
 #define CAT_BASEKNOT   12
-#define CAT_TH3        13
+// P-BASEMARK-01 (ported): seat 13 is the B-key BASE MARK (was the parked ABCD cell).
+#define CAT_BASEMARK   13
 #define CAT_LEG        14
 #define CAT_SESSIONS   15            // P-SESS — Sessions Zones (card 15)
 //--- the shipped membership: the 9 features are IN the ring, the 7 tools live in
@@ -90,7 +91,7 @@ static uint g_CircStarMask = CIRC_STAR_DEFAULT;
 //+------------------------------------------------------------------+
 bool CircCatRetired(const int cat)
 {
-   return (cat == CAT_TH3);   // [TH3-TOOLS-DISABLED] ABCD drawing tool: parked, not deleted
+   return false;   // P-BASEMARK-01 (ported): the ABCD cell is gone; seat 13 is the base mark
 }
 
 bool CircCatStarred(const int cat)
@@ -206,7 +207,7 @@ int ToolFeature(const int toolIdx)
    if(toolIdx == CAT_TH)               return CIR_TH;
    if(toolIdx == CAT_HTF)              return CIR_HTF;
    if(toolIdx == CAT_BASEKNOT)         return CIR_BASEKNOT;
-   if(toolIdx == CAT_TH3)              return CIR_TH3;
+   if(toolIdx == CAT_BASEMARK)         return CIR_BASEMARK;   // P-BASEMARK-01 (ported)
    if(toolIdx == CAT_LEG)              return CIR_LEG;
    if(toolIdx == CAT_SESSIONS)         return CIR_SESSIONS;   // P-SESS
    return -1;
