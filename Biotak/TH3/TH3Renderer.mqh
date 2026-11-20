@@ -2052,7 +2052,13 @@ void DrawABCDPattern(string mainObjName, datetime tA, double pA, datetime tB, do
     // 33% and the chart threw a band twice that. Now the drawn band IS the
     // percentage of the step, both halves come from one number, and the label
     // states the height it draws.
-    double zoneHalfWidth = baseUnit * zoneHeightPercent * 0.5;
+    // P-TH3-BAND-03 (2026-11-19, ported from MT4) - THE TH3 BAND IS THE B BOX, NOT 33% OF THE STEP.
+    // A 100% band IS P and the box draws exactly that band, so when the box is set
+    // its height IS the band; the percent row cannot shrink it below the box.
+    // 0 = OFF keeps the percent law unchanged (the shipped 33% look).
+    double zoneHalfWidth = (baseSize > 0.0)
+                           ? (baseSize * 0.5)
+                           : (baseUnit * zoneHeightPercent * 0.5);
     // P-TH3-ZONE-04: how many zone objects this pass BUILT. The census below
     // prints it, so a report can tell «drawn once» from «rebuilt every tick».
     int zoneBornThisPass = 0;
