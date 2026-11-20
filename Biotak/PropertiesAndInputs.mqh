@@ -142,7 +142,7 @@ input bool inpShowMidZones = true;    // P-UI-143 (user order 2026-10-06: the ca
 input ENUM_ZONE_STYLE inpMidZoneStyle = ZONE_STYLE_BOX_FILLED;
 input group "07.2) ZONES - VISUAL DENSITY"
 input string S10b = "[07.2] ZONES / VISUAL DENSITY";
-input int inpMidZoneTransparency = 66;   // P-UI-143: card look as shipped
+input int inpMidZoneTransparency = 71;   // P-UI-143: card look as shipped
 input double inpMidZoneHeightPercent = 33.0;   // P-UI-143: card look as shipped (user order 2026-10-31: 33%)
 input ENUM_LINE_STYLE inpMidZoneBorderStyle = STYLE_SOLID; // Box border line style (Solid/Dash/Dot/...)
 input int inpMidZoneBorderWidth = 5;                       // P-UI-143: card look as shipped (1-5)
@@ -235,7 +235,7 @@ input bool inpShowStructureL5 = true;                 // L5 Show
 input group "09.3) TRIGGER - ENABLE & LABEL"
 input string S15c = "[09.3] TRIGGER / ENABLE & LABEL";
 input bool inpShowTrigger = false;       // Show Trigger Levels
-input int inpTriggerTransparency = 50;   // Trigger Transparency (0=Solid, 100=Invisible)
+input int inpTriggerTransparency = 82;   // Trigger Transparency (0=Solid, 100=Invisible)
 // P-UI-131j: clrNONE = AUTO. The trigger family's pip label wore the unified [08.4]
 // line look until this was pinned (P-UI-66: a label wears its own line's live look);
 // the trigger card's LABEL COLOR / LABEL OPACITY rows owned the pinned state.
@@ -432,6 +432,18 @@ input ENUM_LOG_LEVEL inpLogLevel = LOG_LEVEL_WARN;   // Minimum log level (TRACE
 input group "20) BASE BOX - LINE END (PIPS + MONEY)"
 input string S23 = "[20] BASE BOX / LINE END";
 input double inpBKRiskPct = 1.0;                         // Base Box Risk % of Balance (line ends: pips + money)
+
+//--- P-KEY-BK-01 (2026-11-04) — THE BASE KNOT'S KEYBOARD DOOR, AND THE LAST SLOT
+//--- ON PURPOSE (MT4 mirror of the same block). MQL keeps an indicator's parameters
+//--- BY ORDER in the chart/template, so an input typed into [17] HOTKEYS would shift
+//--- every value below it on the next re-attach; the last slot shifts nothing.
+//--- WHY "Z": the matcher answers ONE key, because the terminal delivers one virtual
+//--- key (P-UI-185), and every letter of the left-hand cluster is already spent —
+//--- `F L G C T E R A S W Q X D` on inputs, `P B M K` as raw lparam compares, and
+//--- `1 2 3 4` on the factor/frequency steps. `Z` (90) is the only one left.
+input group "21) BASE KNOT - KEYBOARD"
+input string S24 = "[21] BASE KNOT / KEYBOARD";
+input string inpBaseKnotKey = "Z";                       // Arm/cancel the Base Knot tool (one key; left-hand cluster)
 
 //==============================================================================
 // This module ONLY declares the user-facing `input` parameters.

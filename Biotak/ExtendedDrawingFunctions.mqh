@@ -37,7 +37,21 @@
 //| Helper functions (ported from MT5)                                |
 //+------------------------------------------------------------------+
 void CleanupSurplusObjects(const string prefix, int startIdx, int maxConsecutiveMiss = 6, const string suffix = "") {
-    if(g_customPriceLineDragging && StringFind(prefix, "_Zone_") >= 0) return;
+    // P-LEVEL-FOREIGN-03 (2026-11-08): THE ZONE FAMILY IS NO LONGER EXEMPT WHILE
+    // THE CUSTOM-PRICE LINE IS DRAGGED.
+    //
+    // This walked past `_Zone_` families whenever `g_customPriceLineDragging`,
+    // so the ONE sweep that removes surplus zones never ran during the gesture -
+    // and the drag is exactly when the ladder shrinks a side (LevelSplitCounts
+    // moves the budget toward the live price). The bands of the lost rungs
+    // therefore piled up under the dragged marker frame after frame, which is the
+    // MT4 report («این پایین همه جمع میشه») this mirrors. The exemption was written
+    // when the walk started from a shared ceiling and a mid-gesture delete could
+    // have been a produce/delete race; with the per-side ceiling computed by the
+    // caller (CleanupSurplusPipeline, P-LEVEL-FOREIGN-03) nothing below a side's
+    // newest produced step is ever visited, so a produced zone - the dragged
+    // handle's own family included - cannot be reached here. The 250 ms gesture
+    // throttle in CleanupSurplusPipeline is what bounds the cost of the walk.
     // P-PERF-CSO1 (2026-10-12): arm the bulk-delete suppress window for the
     // entire loop so each DeleteIndicatorObjectManaged call does not reset
     // g_suppressDeleteEvents=false after every ObjectDelete, which was causing

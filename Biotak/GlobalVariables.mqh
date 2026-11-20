@@ -1472,7 +1472,7 @@ void CleanupAllGlobalVariables() {
     string rawSymbolName = GetCachedSymbol();
     string sanitizedSymbolName = SanitizeSymbolName(rawSymbolName);
     string gvars[];
-    ArrayResize(gvars, 32);
+    ArrayResize(gvars, 34);
     gvars[24] = "Biotak_CustomPrice_" + chartIdStr;             // P-UI-56: the live (chart-scoped) pair
     gvars[25] = "Biotak_CustomPriceOverride_" + chartIdStr;     //   must not outlive the indicator
     gvars[0]  = "Biotak_isHidden_" + chartIdStr;
@@ -1509,6 +1509,8 @@ void CleanupAllGlobalVariables() {
     gvars[29] = "Biotak_StepFactor_" + chartIdStr;              // P-UI-98: the step override dies with the chart
     gvars[30] = "Biotak_LockTFSym_" + rawSymbolName;              // P-UI-142: the lock's symbol twins
     gvars[31] = "Biotak_LockTFPeriodSym_" + rawSymbolName;
+    gvars[32] = "Biotak_LevelsOffDefault_" + chartIdStr;         // P-UI-119: one-time default stamp
+    gvars[33] = "Biotak_TargetsOffDefault_" + rawSymbolName;     // P-UI-119b: one-time targets stamp
     for(int i = 0; i < ArraySize(gvars); i++) {
         if(GlobalVariableCheck(gvars[i])) GlobalVariableDel(gvars[i]);
     }

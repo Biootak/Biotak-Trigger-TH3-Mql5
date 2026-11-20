@@ -1608,6 +1608,7 @@ static uint     s_dsPressEdgeMs = 0;         // P-UI-155: when that edge ran (0 
 static bool     s_dsPressCycle = false;  // the latch named THIS press cycle
 static string   s_dsPressCycleObj = "";  // the drawing its press pixel landed on ("" = chart)
 static uint     s_dsPressCycleMs = 0;    // the cycle's life bound: the press cap below
+static uint     s_dsPressCycleAt = 0;    // P-DRAW-150: when it was NAMED (the flap window's origin)
 //--- P-UI-130 (2026-10-02) — THE CYCLE'S LIFE IS THE PRESS'S, NOT THE OPENER'S.
 //--- P-UI-115 armed this cycle and left its life bound at `DSTRIP_OPEN_PRESS_MAX_MS`
 //--- — the OPENER WINDOW's own budget, ten seconds — and the live chart says what
@@ -1625,11 +1626,29 @@ static uint     s_dsPressCycleMs = 0;    // the cycle's life bound: the press ca
 //--- A gesture already IN MOTION is guarded by its own witness instead: the
 //--- router's drag heartbeat (P-UI-130 in DrawStrip_Router.mqh).
 #define DSTRIP_PRESS_CYCLE_MS 2000
+//--- P-DRAW-150 (2026-11-08) — A FLAP IS MILLISECONDS, A NEW PRESS IS NOT.
+//--- The refusal below is the flap guard: the terminal's button bit drops and lifts
+//--- WITHIN one physical press, and each lift is a fresh move-stream edge. What a
+//--- refused edge must never do is outlive its press: EVERY release ends the cycle,
+//--- so a cycle still live at a LATER press means the release was lost (a drag whose
+//--- button-up never reached the click channel, a release off-window) — and that
+//--- stale cycle then classified the NEW press by the OLD gesture's travel, so a
+//--- plain click on a drawing was read as a drag-release and the strip did not open
+//--- («پرتی نداشته باشه … به کلیک دوم نیاز نداشته باشه»). So the window is measured
+//--- from the NAMING, not from the edge: inside it the press is the one we already
+//--- named (a flap), outside it the press owns itself.
+#define DSTRIP_FLAP_MS 300
 void DrawStripPressCycleSet(const string nm)
-{ s_dsPressCycle = true; s_dsPressCycleObj = nm; s_dsPressCycleMs = GetTickCount() + DSTRIP_PRESS_CYCLE_MS; }
-void DrawStripPressCycleClear() { s_dsPressCycle = false; s_dsPressCycleObj = ""; s_dsPressCycleMs = 0; }
+{ s_dsPressCycle = true; s_dsPressCycleObj = nm; s_dsPressCycleMs = GetTickCount() + DSTRIP_PRESS_CYCLE_MS;
+  s_dsPressCycleAt = GetTickCount(); }
+void DrawStripPressCycleClear() { s_dsPressCycle = false; s_dsPressCycleObj = ""; s_dsPressCycleMs = 0; s_dsPressCycleAt = 0; }
 bool DrawStripPressCycleLive()
 { return (s_dsPressCycle && TickDeadlinePending(s_dsPressCycleMs)); }
+bool DrawStripPressCycleFlap()
+{
+   return (DrawStripPressCycleLive() &&
+           (int)(GetTickCount() - s_dsPressCycleAt) < DSTRIP_FLAP_MS);
+}
 //--- P-UI-114 (2026-09-23) — dead right-click era deleted (user order:
 //--- extra code out, compile back down). The strip opens on a LEFT hold now.
 
@@ -6896,7 +6915,12 @@ bool DrawStripDrawingBox(const string name, int &x1, int &y1, int &x2, int &y2)
    for(int i = 0; i < 3; i++)
    {
       int ax = 0, ay = 0;
-      if(!DrawAnchorXY(name, i, ax, ay)) break;   // anchors are contiguous 0..n-1
+      //--- P-DRAW-150: ONE ANCHOR OFF THE WINDOW IS NOT THE WHOLE DRAWING OFF IT.
+      //--- `break` let the first unprojectable anchor (a fibo drawn from an old
+      //--- swing, scrolled off the left edge) discard the anchors that DID project,
+      //--- so the box read as unmeasurable and the plate fell back to a corner for
+      //--- a drawing it could see perfectly well. Each anchor answers for itself.
+      if(!DrawAnchorXY(name, i, ax, ay)) continue;
       if(!have) { x1 = ax; x2 = ax; y1 = ay; y2 = ay; have = true; continue; }
       if(ax < x1) x1 = ax;
       if(ax > x2) x2 = ax;
@@ -7962,12 +7986,23 @@ bool DrawStripOpenAt(const string name, const int mx, const int my)
    }
    int keepPicker = s_dsPicker, keepGear = s_dsGear;
    bool keepPin = s_dsPinned;
-   // P-DRAW-41: MEASURE BEFORE THE CLOSE — an object that cannot project must not
-   // leave the surface torn down (J-02: nothing may advertise a state that did not
-   // happen). The ride above keeps what was already open; this is the fresh path.
-   int ax = 0, ay = 0;
-   if(!DrawAnchorXY(name, 0, ax, ay))
-   { Print("[drawstrip] close: anchor projection failed on \"", name, "\""); return false; }
+   //--- P-DRAW-150 (2026-11-08) — THE OPEN IS A GESTURE, NOT A MEASUREMENT.
+   //--- This stood an `if(!DrawAnchorXY(name, 0, ax, ay)) return false;` and the
+   //--- answer it computed was never used: the placer re-measures the drawing's
+   //--- whole box itself (`DrawStripPlaceFresh`) and already has a documented
+   //--- fallback for a drawing it cannot measure. The veto therefore did nothing
+   //--- but REFUSE an open the terminal had just reported: `ChartTimePriceToXY`
+   //--- answers false for a time or price outside the visible window, so a fibo,
+   //--- channel or trendline whose FIRST anchor sits off the left edge (drawn from
+   //--- an old swing, then scrolled or zoomed) could never open the strip — not on
+   //--- the first click, not on the tenth («گاه اوقات هرچی کلیک میکنم باز نمیشه»).
+   //--- MEASURED shape on this tree already: `[drawstrip] close: anchor projection
+   //--- failed on "Horizontal Line 43389"` (P-UI-208) — that case was special-cased
+   //--- by borrowing the mid-window axis, every other kind kept the dead click.
+   //--- The recipe stays: nothing is torn down before the open can no longer fail
+   //--- (name, kind and existence are the only refusals and they are all asked
+   //--- ABOVE the close), so a failed projection now buys a fallback PLACEMENT
+   //--- instead of a swallowed click.
    DrawStripClose();
    // P-DRAW-09b: THE GROUP IS TAKEN HERE, ONCE, and AFTER the close (a close
    // drops the group, because a group belongs to an open strip). The terminal's
@@ -10437,8 +10472,22 @@ bool DrawStripOnEvent(const int id, const long &lparam, const double &dparam, co
           // press as many). Its owner, its press point and the opening window
           // survive untouched - re-declaring them here is what let a mid-press
           // flap kill the window.
-          if(!DrawStripPressCycleLive())
+          //--- P-DRAW-150 (2026-11-08) — AND THAT PROTECTION IS THE FLAP'S, NOT A
+          //--- LOST RELEASE'S. `DrawStripPressCycleLive()` answered this line, so any
+          //--- press whose PREVIOUS release never reached the click channel (a drag
+          //--- whose button-up came off-window, a release the terminal swallowed) left
+          //--- its cycle alive for the full 2 s and the next press was REFUSED: its
+          //--- travel stayed the drag's, the release read as a drag-release and the
+          //--- toggle never ran — the click was wasted, and the user had to click
+          //--- again («پرتی نداشته باشه … به کلیک دوم نیاز نداشته باشه»). The cycle is
+          //--- named afresh here: inside DSTRIP_FLAP_MS it is a flap of the press we
+          //--- already named (today's behaviour, unchanged); past it the press owns
+          //--- itself, and the stale cycle — whose release is lost by definition — is
+          //--- cleared before the latch names this one.
+          const bool pressFlap = DrawStripPressCycleFlap();
+          if(!pressFlap)
           {
+             DrawStripPressCycleClear();   // P-DRAW-150: a live cycle past the flap window is a lost release
              s_dsPressX = tmx; s_dsPressY = tmy; s_dsTravel = 0;
              s_dsPressEdgeMs = GetTickCount();   // P-UI-155: freshness stamp for the travel veto
              s_dsPressTracked = true;   // P-UI-113d: this cycle's travel is a fact we own
@@ -10508,7 +10557,7 @@ bool DrawStripOnEvent(const int id, const long &lparam, const double &dparam, co
                s_dsGearPressSpent = true;       // the release knows the panel had it
             }
          }
-         else if(!s_dsOpen) Print("[drawstrip] press refused: cycle live obj=\"", s_dsPressCycleObj, "\"");
+         else if(!s_dsOpen) _LOG_GATE_D Print("[drawstrip] press refused: flap obj=\"", s_dsPressCycleObj, "\"");
        }
        else if(tleft)
       {

@@ -542,11 +542,18 @@ bool PenStackSync(const string name, const bool dropAll)
    if(want > 0 && PenStackLineKind(k)) step = PenStackLineStep(t1, p1, t2, p2);
    if(want > 0)
    {
-      for(int q2 = 0; q2 < want; q2++)
-      {
-         string nm2 = PenStackName(name, q2);
-         int off = FibPenOffPx(log, q2);          // the ONE offset law (FibPen's ring)
-         if(ObjectFind(0, nm2) < 0)
+       for(int q2 = 0; q2 < want; q2++)
+       {
+          string nm2 = PenStackName(name, q2);
+          int off = FibPenOffPx(log, q2);          // the ONE offset law (FibPen's ring)
+         // A derived anchor price is written straight to OBJ_HLINE/OBJ_TREND — never
+         // with one the engine could not trust (the input prices already passed
+         // `anchorsOk`, but a 10-figure multiplier off a degenerate scale is not
+         // finite by construction).
+         if(k == DK_HLINE && !MathIsValidNumber(p1 + off * px)) continue;
+         if(!shape && k != DK_VLINE && k != DK_HLINE &&
+            (!MathIsValidNumber(p1 + off * step) || !MathIsValidNumber(p2 + off * step))) continue;
+          if(ObjectFind(0, nm2) < 0)
          {
             bool made = false;
             if(k == DK_HLINE)

@@ -615,6 +615,7 @@ void TH3InfoWrapRow(const string row, const int maxLen, string &lines[])
 int TH3InfoWrap(const string text, const int maxLen, string &lines[])
 {
     ArrayResize(lines, 0);
+    if(maxLen <= 0) return 0;
     string rows[];
     int rowCount = TH3InfoSplitRows(text, rows);
     for(int r = 0; r < rowCount && ArraySize(lines) < TH3_INFO_MAX_LINES; r++)

@@ -8718,6 +8718,17 @@ int PnlDdHit(const int mx,const int my)
    int item=g_PnlDdItem, row=g_PnlDdRow;
    return PnlApplyOption(item,row,idx);
 }
+// P-UI-228 (2026-11-08), MT4 twin: the open dropdown floats ABOVE the card, so
+// its pixels are the POPOVER's even where it hangs over the footer's Done or the
+// header's X. Every close test asks this first — the press used to reach
+// `PnlClosePressHit` before `PnlDdHit`, and a row drawn over the footer closed
+// the whole card instead of picking the option.
+bool PnlDdContains(const int mx,const int my)
+{
+   if(g_PnlDdItem < 0) return false;
+   return (mx >= g_PnlDdX && mx <= g_PnlDdX+g_PnlDdW &&
+           my >= g_PnlDdY && my <= g_PnlDdY+g_PnlDdH);
+}
 bool PnlDdAnchorHit(const int mx,const int my,int &item,int &row)
 {
    item=-1; row=-1;
@@ -9330,6 +9341,9 @@ void PnlValueFromX(const int item,const int row,const int mouseX,double &v)
 bool PnlClosePressHit(const int mx,const int my)
 {
    if(g_PnlOpen < 0 || g_PnlOpen == 13) return false;   // strip has no X/Done
+   // P-UI-228: a dropdown row over the footer is still a dropdown row — it must
+   // not read as Done (PnlDdHit runs AFTER this test in both press channels).
+   if(PnlDdContains(mx,my)) return false;
    int it = g_PnlOpen;
    int px = g_PnlX[it], py = g_PnlY[it];
    int cw = PnlCardW(it);
@@ -10382,7 +10396,10 @@ bool PnlClickFallback(const int cx,const int cy)
    // the card, so the pixels are its, never the card row underneath.
    if(PnlPalettePointInside(cx,cy)) return false;
    if(g_PnlDragItem >= 0 || g_PnlMoveItem >= 0) return false;   // live gesture
-   if(!PnlCardPointInside(cx, cy)) return false;
+   // P-UI-228: the dropdown popover is the card's own surface even where it
+   // hangs BELOW the card's rect (the last rows of a 4+ option list do) — the
+   // card-bound test used to send those clicks to the name router / chart.
+   if(!PnlCardPointInside(cx, cy) && !PnlDdContains(cx, cy)) return false;
    s_PnlClickChannel = true;
    PnlHandleMouseMove(cx, cy, false, true);      // the SAME dispatch, same owner
    s_PnlClickChannel = false;
@@ -11497,6 +11514,29 @@ void HandleUIChartEvent(const int id, const long &lparam, const double &dparam, 
    if(id == CHARTEVENT_KEYDOWN)
    {
       int key = (int)lparam;
+      //--- P-KEY-BK-01 (2026-11-04) — THE BASE KNOT'S THIRD DOOR, AND IT IS THE SAME
+      //--- OWNER (MT4 mirror). The press runs `CircArmBaseKnot()` — the ring seat's own
+      //--- function, so ring-hide / stale-card close / chart lock / arm cannot drift from
+      //--- the seat — and a second press runs `BaseKnotExitToMenu()`, the ring's own OFF.
+      //--- Its own text-field fence (EventHandlers' fence returns from ITS handler only),
+      //--- and a live TH3/leg session is never pre-empted.
+      if(!g_PalHexFocus && !g_BkTextFocus && !AnyStripTextFieldFocused() && !g_PalOpen &&
+         IsHotkeyPressed(lparam, sparam, inpBaseKnotKey))
+      {
+         if(BaseKnotSessionActive())
+         {
+            BaseKnotExitToMenu();   // the ESC/right-click OFF, one owner
+            DrawStripDiagEmit("[keys] baseknot key=\"" + inpBaseKnotKey + "\" press -> cancel, ring back");
+            ChartRedraw();          // a user action flushes its own frame (P-DRAW-127)
+            return;
+         }
+         if(!TH3SessionActive() && !LegMeasureSessionActive())
+         {
+            CircArmBaseKnot();      // the ring seat's own function — arm is one owner
+            DrawStripDiagEmit("[keys] baseknot key=\"" + inpBaseKnotKey + "\" press -> armed");
+            return;                 // CircArmBaseKnot redraws itself
+         }
+      }
       if(key == PNL_KEY_ESC)
       {
          if(g_PalOpen) { PalHandleKey(PNL_KEY_ESC); return; }

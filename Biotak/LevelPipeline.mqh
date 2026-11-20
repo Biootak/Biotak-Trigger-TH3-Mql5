@@ -1525,7 +1525,8 @@ void RenderTriggerLines(
 //+------------------------------------------------------------------+
 void CleanupSurplusPipeline(
     const SModeConfig &config,
-    const int maxLogicalStep)
+    const int maxAboveStep,
+    const int maxBelowStep)
 {
     // ══════════════════════════════════════════════════════════════════════
     // P-PERF-108 (2026-10-16) — NO SURPLUS DELETE AGAINST A TRANSIENT BUILD.
@@ -1550,8 +1551,10 @@ void CleanupSurplusPipeline(
 
     // During a hand-set drag (custom-price or step-1), do lightweight throttled
     // cleanup instead of skipping entirely. P-UI-98i: the step-1 drag re-steps
-    // the ladder live like the line's drag, so it owns the same throttle - a
-    // full surplus sweep mid-gesture deletes under the hand.
+    // the ladder live like the line's drag, so it owns the same throttle. With
+    // the per-side ceiling below, the walk can only reach names the frame that
+    // just ran did NOT produce - a gesture cannot own one - so the throttle is
+    // purely a cost bound, not a safety fence.
     if(g_customPriceLineDragging || g_s1DragLive) {
         static uint s_lastDragCleanupMs = 0;
         uint nowMs = GetTickCount();
@@ -1594,16 +1597,40 @@ void CleanupSurplusPipeline(
     // may never be guarded by the flag that turns the family off, and the OFF
     // state is handled explicitly, one branch above.
     //======================================================================
-    const int zoneCleanupFrom = maxLogicalStep + 1;
-    CleanupSurplusObjects(config.objectPrefix + config.modeName + "_Zone_Above_", zoneCleanupFrom);
-    CleanupSurplusObjects(config.objectPrefix + config.modeName + "_Zone_Below_", zoneCleanupFrom);
+    // P-LEVEL-FOREIGN-03 (2026-11-08) — THE CEILING IS PER SIDE
+    //
+    // This walk used to take ONE `maxLogicalStep` = max(above, below) and sweep
+    // BOTH name families from it. The two sides do not grow together:
+    // LevelSplitCounts hands the budget to the side the LIVE PRICE is on
+    // (`toward = min(N + offLvls, total - minCtx)`), so dragging the custom-price
+    // anchor away from the live price SHRINKS the far side on every frame. With a
+    // single shared ceiling, every rung the short side lost kept its object: its
+    // index sat BELOW the long side's ceiling, so this walk never reached it, and
+    // the render only asserts the names the build produces - so nothing ever
+    // re-priced it or deleted it either. It stayed exactly where the frame that
+    // produced it had painted it, which is the MT4 report this mirrors («این پایین
+    // همه جمع میشه»): two zone grids on the SAME pitch and a different phase, the
+    // second one only below the dragged marker.
+    //
+    // A side's own ceiling is the newest logical step IT JUST PRODUCED (both
+    // arrive from `lines[]`, which carries each rung's step and direction). A name
+    // above its own side's ceiling is, by construction, a name this render does
+    // not produce - so the walk keeps its one job ("remove what THIS render no
+    // longer produces") and still never touches a produced name: the ceiling is
+    // the max produced index, not a count of anything.
+    int aboveCleanupFrom = maxAboveStep + 1;
+    int belowCleanupFrom = maxBelowStep + 1;
+    if(aboveCleanupFrom < 1) aboveCleanupFrom = 1;   // 0 produced -> sweep 1..N
+    if(belowCleanupFrom < 1) belowCleanupFrom = 1;
+    CleanupSurplusObjects(config.objectPrefix + config.modeName + "_Zone_Above_", aboveCleanupFrom);
+    CleanupSurplusObjects(config.objectPrefix + config.modeName + "_Zone_Below_", belowCleanupFrom);
     CleanupSurplusObjects(config.objectPrefix + config.modeName + "_Zone_Center_", 1);
     
     // Cleanup surplus lines and their labels
-    CleanupSurplusObjects(config.objectPrefix + config.modeName + "_Above_", maxLogicalStep + 1);
-    CleanupSurplusObjects(config.objectPrefix + config.modeName + "_Below_", maxLogicalStep + 1);
-    CleanupSurplusObjects(config.objectPrefix + config.modeName + "_Above_", maxLogicalStep + 1, 6, "_Label");
-    CleanupSurplusObjects(config.objectPrefix + config.modeName + "_Below_", maxLogicalStep + 1, 6, "_Label");
+    CleanupSurplusObjects(config.objectPrefix + config.modeName + "_Above_", aboveCleanupFrom);
+    CleanupSurplusObjects(config.objectPrefix + config.modeName + "_Below_", belowCleanupFrom);
+    CleanupSurplusObjects(config.objectPrefix + config.modeName + "_Above_", aboveCleanupFrom, 6, "_Label");
+    CleanupSurplusObjects(config.objectPrefix + config.modeName + "_Below_", belowCleanupFrom, 6, "_Label");
     
     // Legacy cleanup
     string midpointName = config.objectPrefix + config.modeName + "_Midpoint_0";
@@ -1975,7 +2002,8 @@ bool ZoneNameIsBand(const string nm)
 //| apart - and deletes every family object whose tail step is above   |
 //| the newest one. Names carry the step and the ladder produces a     |
 //| CONTIGUOUS 1..maxStep range (the same range `CleanupSurplus-        |
-//| Pipeline` walks from maxStep + 1), so "step > maxStep" is exact:   |
+//| Pipeline` walks past, per side since P-LEVEL-FOREIGN-03), so        |
+//| "step > maxStep" is exact:                                          |
 //|                                                                  |
 //|   * an index <= maxStep is produced by this ladder, so the render  |
 //|     owns it and re-asserts its price IN PLACE;                    |
@@ -2579,6 +2607,21 @@ SPipelineResult ExecutePipeline(
         }
     }
 
+    // P-LEVEL-FOREIGN-03: cleanup's reach is EACH SIDE's own newest produced step,
+    // not one shared number. `maxStep` above is max(above, below) - the right
+    // answer for "how deep is this ladder", the wrong answer for "what does this
+    // side still produce". The two sides diverge whenever LevelSplitCounts moves
+    // the budget toward the live price (a custom-price anchor dragged away from
+    // it), and the short side's orphans then sat below the shared ceiling, where
+    // no sweep could reach them. The lines carry both facts (step and direction),
+    // so one scan of the list this render is about to assert is exact.
+    int maxAboveStep = 0, maxBelowStep = 0;
+    for(int cm = 0; cm < result.lineCount; cm++) {
+        const int cmStep = lines[cm].logicalStep;
+        if(lines[cm].direction > 0) { if(cmStep > maxAboveStep) maxAboveStep = cmStep; }
+        else if(lines[cm].direction < 0) { if(cmStep > maxBelowStep) maxBelowStep = cmStep; }
+    }
+
     // Stage 5: Render and cleanup.
     // P-PERF-06 STAGED RENDER: the math above (Calculate/Classify/Build) is
     // pure CPU (~ms) and re-runs every stage; only ONE object family is
@@ -2595,14 +2638,13 @@ SPipelineResult ExecutePipeline(
     } else if(buildStage == BUILD_STAGE_ZONES) {
         RenderZones(zones, result.zoneCount, config);
 
-        // PERF: maxStep already known from CalculateLevels output (no extra O(n) scan needed)
-        CleanupSurplusPipeline(config, maxStep);
+        // P-LEVEL-FOREIGN-03: per-side ceilings (see the scan above).
+        CleanupSurplusPipeline(config, maxAboveStep, maxBelowStep);
     } else {
         RenderZones(zones, result.zoneCount, config);
         RenderTriggerLines(lines, result.lineCount, config, true);
 
-        // PERF: maxStep already known from CalculateLevels output (no extra O(n) scan needed)
-        CleanupSurplusPipeline(config, maxStep);
+        CleanupSurplusPipeline(config, maxAboveStep, maxBelowStep);
     }
     
     // ══════════════════════════════════════════════════════════════════════

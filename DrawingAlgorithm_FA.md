@@ -577,15 +577,19 @@ function CleanupSurplusObjects(prefix, startIdx, maxConsecutiveMiss=6):
 ### 9.3. پاکسازی‌های اضافی
 
 ```
-CleanupSurplusPipeline(config, maxLogicalStep):
+CleanupSurplusPipeline(config, maxAboveStep, maxBelowStep):
+    // P-LEVEL-FOREIGN-03: سقفِ پاک‌سازی برای هر سمت جداست — بیشترین logicalStep
+    // که همان سمت در این رندر تولید کرده. با یک سقف مشترک، پله‌های حذف‌شدهٔ سمت
+    // کوتاه‌تر (LevelSplitCounts بودجه را به سمت قیمت زنده می‌برد) زیر سقف سمت
+    // بلندتر می‌ماندند و هیچ جارویی به آن‌ها نمی‌رسید.
     // زون‌ها
-    CleanupSurplusObjects(prefix + modeName + "_Zone_Above_", maxStep + 1)
-    CleanupSurplusObjects(prefix + modeName + "_Zone_Below_", maxStep + 1)
+    CleanupSurplusObjects(prefix + modeName + "_Zone_Above_", maxAboveStep + 1)
+    CleanupSurplusObjects(prefix + modeName + "_Zone_Below_", maxBelowStep + 1)
     CleanupSurplusObjects(prefix + modeName + "_Zone_Center_", 1)
 
     // خطوط
-    CleanupSurplusObjects(prefix + modeName + "_Above_", maxStep + 1)
-    CleanupSurplusObjects(prefix + modeName + "_Below_", maxStep + 1)
+    CleanupSurplusObjects(prefix + modeName + "_Above_", maxAboveStep + 1)
+    CleanupSurplusObjects(prefix + modeName + "_Below_", maxBelowStep + 1)
 
     // حذف midpoint legacy
     if exists(prefix + modeName + "_Midpoint_0"):
@@ -842,7 +846,7 @@ function ExecutePipeline(
     // ⑤ Stage 5: Render
     RenderZones(zones, zoneCount, config)        // FIRST
     RenderTriggerLines(lines, lineCount, config) // SECOND
-    CleanupSurplusPipeline(config, maxStep)      // THIRD
+    CleanupSurplusPipeline(config, maxAboveStep, maxBelowStep) // THIRD — سقف هر سمت جدا
 
     return { zoneCount, lineCount, success=true }
 ```
