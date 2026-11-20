@@ -1151,6 +1151,12 @@ void RBridgePump(const bool hidden,const bool linesVisible,const bool zonesVisib
                            " map=" + DoubleToString(g_rMapPmin, (int)2) + ".." + DoubleToString(g_rMapPmax, (int)2) +
                            " l0=" + (ArraySize(g_rLines) > 0 ? DoubleToString(g_rLines[0].price, (int)2) : "-") +
                            " lN=" + (ArraySize(g_rLines) > 0 ? DoubleToString(g_rLines[ArraySize(g_rLines)-1].price, (int)2) : "-") +
+                           " hist[tf=" + IntegerToString((int)inpHistoricalTimeframe) +
+                                     " per=" + IntegerToString(inpHistoricalPeriods) +
+                                     " bars=" + IntegerToString(iBars(Symbol(), inpHistoricalTimeframe)) +
+                                     " init=" + IntegerToString(g_initialized ? 1 : 0) +
+                                     " lo=" + DoubleToString(g_lowestLow, (int)2) +
+                                     " hi=" + DoubleToString(g_highestHigh, (int)2) + "]" +
                            " load[" + g_rsLoadWit + "]";
          if(pw != s_pumpWit) { s_pumpWit = pw; DrawStripDiagEmit("[P-ZN-DIAG] " + pw); }
       }
