@@ -96,7 +96,10 @@ bool CreateCustomPriceLine(double price, int digits,
     // drags (this IS the movement, P-UI-48), a set line is inert so no gesture
     // of any other object can steal it. The transitions go through the ONE
     // owner (CustomPriceLineOwnArm); this writer only re-asserts the state.
-    ObjectSetInteger(0, g_customPriceHorizontalLineName, OBJPROP_SELECTABLE, g_cpLineArmed);
+    // P-UI-238 (ported): NEVER SELECTABLE. A SELECTABLE line is carried by
+    // MT4 through any later native drag, which moves the band family that
+    // hangs from this line's anchor. Our own drag writes the price itself.
+    ObjectSetInteger(0, g_customPriceHorizontalLineName, OBJPROP_SELECTABLE, false);
     // P-UI-98p: the line is NEVER painted - the green circle is the placement
     // (user order: Â«Ø®Ø· Ø§Ø¨ÛŒ Ú©Ø§Ø³ØªÙˆÙ… Ù¾Ø±Ø§ÛŒØ³ Ù„Ø§Ø²Ù… Ù†ÛŒØ³Øª Ù‡Ù…ÛŒÙ† Ø¯Ø§ÛŒØ±Ù‡ Ø³Ø¨Ø² Ú©ÙØ§ÛŒØª
     // Ù…ÛŒÚ©Ù†Ù‡Â»). The object stays (the drag math, the grab test and the ladder
@@ -466,15 +469,17 @@ void CustomPriceLineOwnArm(const bool armed)
     // at each of those three places. (`want`, not `armed`: the parameter is const
     // by this function's own signature, and a lock is a REFUSAL, not a rewrite of
     // what the caller asked for.)
-    bool want = (armed && !g_customPriceLocked);
-    g_cpLineArmed = want;
+    // P-UI-238 (ported): SELECTABLE is never published true. The armed state
+    // is still tracked for our OWN drag; only MT4's carry is switched off.
+    bool want = false;
+    g_cpLineArmed = (armed && !g_customPriceLocked);
     g_cpSetPending = "";
     g_cpSetPendingMs = 0;
     if(!g_customPriceLineCreated) return;
     if(g_customPriceLineDragging || g_customPriceNativeDrag) return;
     if((bool)ObjectGetInteger(0, g_customPriceHorizontalLineName, OBJPROP_SELECTABLE) != want)
         ObjectSetInteger(0, g_customPriceHorizontalLineName, OBJPROP_SELECTABLE, want);
-    if(!want) ClearCustomPriceSelection();
+    ClearCustomPriceSelection();   // P-UI-238: always, no selection to carry
     // P-UI-98p: the mask is re-asserted, never lifted - the line is never
     // painted (see the creator), the green circle is the placement.
     if(ObjectFind(0, g_customPriceHorizontalLineName) >= 0 &&
