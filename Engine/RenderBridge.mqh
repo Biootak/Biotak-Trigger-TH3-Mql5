@@ -1093,6 +1093,68 @@ void RBridgePump(const bool hidden,const bool linesVisible,const bool zonesVisib
 #endif
    if(hidden) return;      // content paints are pointless while the family is masked off
    REnginePaint();         // frameKey-guarded: a settled chart costs two chart reads
+   // P-ZN-DIAG (2026-11-20) — THE CANVAS ANSWERS ITSELF.
+   //
+   // MEASURED on the user's own screen (XAUUSDb M5, 14:18): the ring paints and
+   // NOTHING else does — no lines, no zones — while `[P-ZN] RenderZones en=1
+   // zones=289` says the family WAS staged in the same event. The object model
+   // therefore cannot answer this one: the pixels are a raster this file owns.
+   // So the pump reports what only it knows — the layer masks it wrote, how many
+   // recs were staged, how much INK each of the three buffers holds, and whether
+   // the presented stamp still lags its content version (an unpresented slot is
+   // a frame the terminal never received). Change-guarded, one line per 500 ms,
+   // on the FLUSHED channel (P-DRAW-126: `Print` buffers for minutes).
+   {
+      static string s_pumpWit = "";
+      static uint   s_pumpMs  = 0;
+      const uint    nowPump   = GetTickCount();
+      if(nowPump - s_pumpMs >= 500)
+      {
+         s_pumpMs = nowPump;
+         const int tot = g_engW * g_engH;
+         int inkBg = 0, inkZg = 0, inkFg = 0;
+         // one probe per 37th pixel: dense enough that an empty raster cannot
+         // pass, cheap enough to stay off the frame's own budget
+         for(int i = 0; i < tot; i += 37)
+         {
+            if(g_engBg[i] != 0) inkBg++;
+            if(g_engZg[i] != 0) inkZg++;
+            if(g_engFg[i] != 0) inkFg++;
+         }
+         const string pw = IntegerToString(g_engReady ? 1 : 0) + "|" +
+                           IntegerToString(g_engW) + "x" + IntegerToString(g_engH) +
+                           " hid=" + IntegerToString(hidden ? 1 : 0) +
+                           " mask=" + IntegerToString(g_rbrLineShow ? 1 : 0) +
+                                     IntegerToString(g_rbrTextShow ? 1 : 0) +
+                                     IntegerToString(g_rbrZoneShow ? 1 : 0) +
+                           " lay=" + IntegerToString(ObjectFind(0, g_engObjBg) >= 0 ? 1 : 0) +
+                                     IntegerToString(ObjectFind(0, g_engObjFg) >= 0 ? 1 : 0) +
+                                     IntegerToString(ObjectFind(0, g_engObjZg) >= 0 ? 1 : 0) +
+                           " tf=" + IntegerToString((int)ObjectGetInteger(0, g_engObjBg, OBJPROP_TIMEFRAMES)) +
+                                    "/" + IntegerToString((int)ObjectGetInteger(0, g_engObjZg, OBJPROP_TIMEFRAMES)) +
+                           " stg=" + IntegerToString(ArraySize(g_rbrLines)) +
+                                     "/" + IntegerToString(ArraySize(g_rbrTexts)) +
+                                     "/" + IntegerToString(ArraySize(g_rbrZones)) +
+                           " ink=" + IntegerToString(inkBg) + "/" + IntegerToString(inkZg) +
+                                     "/" + IntegerToString(inkFg) +
+                           " pres=" + IntegerToString(g_rUnderPresented) + ":" + IntegerToString(g_rSceneVer) +
+                                     "," + IntegerToString(g_rZonesPresented) + ":" + IntegerToString(g_rZonesVer) +
+                                     "," + IntegerToString(g_rTextsPresented) + ":" + IntegerToString(g_rTextsVer) +
+                           " skips=" + IntegerToString(g_rSkips) +
+                           " noops=" + IntegerToString(g_rNoops) +
+                           " zshow=" + IntegerToString(g_rbrZoneShow ? 1 : 0) +
+                           " zflag=" + IntegerToString(g_showMidZones ? 1 : 0) +
+                           " lflag=" + IntegerToString(g_linesVisible ? 1 : 0) +
+                           " trig=" + IntegerToString(g_triggerLevelsEnabled ? 1 : 0) +
+                           " draw=" + IntegerToString(g_rVisible) + ":" + IntegerToString(g_rDrawn) +
+                                     "/" + IntegerToString(g_rBandsVisible) + ":" + IntegerToString(g_rBandsDrawn) +
+                           " map=" + DoubleToString(g_rMapPmin, (int)2) + ".." + DoubleToString(g_rMapPmax, (int)2) +
+                           " l0=" + (ArraySize(g_rLines) > 0 ? DoubleToString(g_rLines[0].price, (int)2) : "-") +
+                           " lN=" + (ArraySize(g_rLines) > 0 ? DoubleToString(g_rLines[ArraySize(g_rLines)-1].price, (int)2) : "-") +
+                           " load[" + g_rsLoadWit + "]";
+         if(pw != s_pumpWit) { s_pumpWit = pw; DrawStripDiagEmit("[P-ZN-DIAG] " + pw); }
+      }
+   }
 }
 
 #endif

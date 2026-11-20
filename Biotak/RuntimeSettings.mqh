@@ -841,6 +841,17 @@ string LabelFontName()
 //==============================================================================
 static string g_settingsGVPrefix = "";
 
+// P-ZN-LOAD (2026-11-20) — THE LOAD'S OWN VERDICT, for the canvas pump to print.
+//
+// MEASURED: the store held `BIOMENU_XAUUSDb_OV_ZO = 1` while the attach that
+// followed restored MID ZONES as OFF (`[P-ZN-DIAG] zshow=0`), so either this
+// function never applied the key or something zeroed the flag between here and
+// the first frame. Both are answerable from ONE number each, and neither is
+// answerable from the store: the value on disk proves only what was SAVED.
+// This file is included before DrawStrip, so the flushed channel is not
+// callable from here — the pump prints this string in its own line instead.
+string g_rsLoadWit = "never";
+
 void RuntimeSettingsSetPersistPrefix(const string prefix)
 {
    g_settingsGVPrefix = prefix;
@@ -1620,6 +1631,13 @@ void RuntimeSettingsLoadOverrides()
     // P-PERF-27b: what was just read is what we would write back, so record it as
    // "already on disk" and stop the teardown from re-writing it.
    RuntimeSettingsPrimeOverrideShadow();
+   // P-ZN-LOAD: the three switches whose restored value the canvas pump reports.
+   g_rsLoadWit = "pfx=" + IntegerToString(StringLen(g_settingsGVPrefix)) +
+                 " zo=" + IntegerToString(g_showMidZones ? 1 : 0) +
+                 " zoKey=" + IntegerToString(GlobalVariableCheck(p + "ZO") ? 1 : 0) +
+                 " lines=" + IntegerToString(g_linesVisible ? 1 : 0) +
+                 " slKey=" + IntegerToString(GlobalVariableCheck(p + "SL") ? 1 : 0) +
+                 " trig=" + IntegerToString(g_triggerLevelsEnabled ? 1 : 0);
 }
 
 //--- throttled saver (panel/palette drags fire per mouse-move)

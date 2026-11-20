@@ -616,6 +616,11 @@ def _load_declared_patch_lines():
             # pattern is module-specific (it names that module's own functions),
             # so scanning the whole tree cannot justify another module's line.
             for base, _dirs, files in os.walk(mt4_root):
+                # A dot-directory is an agent's own scratch (`.perch/`, `.git/`): it
+                # holds UTF-16 copies of files that no longer exist in the tree and
+                # is not part of the product. Walking it made this report die on a
+                # BOM before printing a single line.
+                _dirs[:] = [d for d in _dirs if not d.startswith('.')]
                 for fn in files:
                     if not fn.endswith(".mqh"):
                         continue
