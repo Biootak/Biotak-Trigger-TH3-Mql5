@@ -143,7 +143,11 @@ input ENUM_ZONE_STYLE inpMidZoneStyle = ZONE_STYLE_BOX_FILLED;
 input group "07.2) ZONES - VISUAL DENSITY"
 input string S10b = "[07.2] ZONES / VISUAL DENSITY";
 input int inpMidZoneTransparency = 71;   // P-UI-143: card look as shipped
-input double inpMidZoneHeightPercent = 33.0;   // P-UI-143: card look as shipped (user order 2026-10-31: 33%)
+input double inpMidZoneHeightPercent = 100.0;   // P-ZB-14b (MT5 port 2026-11-20): 100% of the pattern step P = interval/2 — the bands TILE the ladder (2=structure, 3=leg SS=3P, 4=next structure). 33% left 67% gaps and broke the TH/gait tiling («زون ها خیلی باریک‌اند»)
+// P-ZB-13/23 (2026-11-18, MT5 port 2026-11-20): LINK STEP, ON by default — a band
+// edge drag scales the per-side step factor with the rung-to-rung ratios preserved;
+// OFF writes the band's own price offsets only and the ladder never moves.
+input bool inpZoneBandLink = true;
 input ENUM_LINE_STYLE inpMidZoneBorderStyle = STYLE_SOLID; // Box border line style (Solid/Dash/Dot/...)
 input int inpMidZoneBorderWidth = 5;                       // P-UI-143: card look as shipped (1-5)
 // P-UI-63: the EDGE's own transparency, independent of inpMidZoneTransparency (which

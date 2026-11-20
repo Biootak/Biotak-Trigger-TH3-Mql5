@@ -140,13 +140,25 @@ static bool g_showMidpointLine = true;                           // [03] inpShow
 static bool g_showMidZones = true;                               // [07.1] inpShowMidZones (P-UI-143: card look as shipped)
 static ENUM_ZONE_STYLE g_midZoneStyle = ZONE_STYLE_BOX_FILLED;   // [07.1] inpMidZoneStyle
 static int g_midZoneTransparency = 66;                           // [07.2] inpMidZoneTransparency (P-UI-143)
-static double g_midZoneHeightPercent = 33.0;                     // [07.2] inpMidZoneHeightPercent (P-UI-143: card look as shipped, 33%)
+static double g_midZoneHeightPercent = 100.0;                    // [07.2] inpMidZoneHeightPercent (P-ZB-14b, MT5 port 2026-11-20: 100% of the pattern step P = interval/2 — the bands TILE the ladder; 33% left 67% gaps and broke the TH/gait tiling)
 static ENUM_LINE_STYLE g_midZoneBorderStyle = STYLE_SOLID;       // [07.2] inpMidZoneBorderStyle
 static int g_midZoneBorderWidth = 5;                             // [07.2] inpMidZoneBorderWidth (P-UI-143)
 // P-UI-63: the EDGE's transparency, the band's sibling. `g_midZoneTransparency` owns the
 // BAND (the filled rectangle); this one owns the edge the BORDER / BORDER WIDTH rows
 // style, so the two can be set apart - the reported «شفافیت خط و زون جدا از هم باشد».
 static int g_midZoneBorderTransparency = 50;                     // [07.2] inpMidZoneBorderTransparency
+// P-ZB-06/13/23 (2026-11-16/18, MT5 port 2026-11-20): THE ZONE BAND'S OWN HAND STATE.
+// `g_zoneBandUpOff` / `g_zoneBandDownOff` are PRICE DISTANCES from the band's own
+// level (0.0 = unshaped, the panel's arithmetic bit for bit), and `g_zoneBandLink`
+// is the LINK STEP switch: ON routes an edge drag into the per-side STEP factor so
+// the ladder scales with the band by one ratio; OFF is the offset model untouched.
+// Declared HERE, in the settings owner, because this is where they are persisted and
+// seeded - and because MT4 keeps them in its own settings owner (Runtime_A) for the
+// same reason. `Biotak/ZoneBand_Owner.mqh` is the ONE reader/writer of the gesture's
+// destination; it is included after this file and resolves these names top-down.
+static double g_zoneBandUpOff = 0.0;
+static double g_zoneBandDownOff = 0.0;
+static bool   g_zoneBandLink = true;                             // P-ZB-23: ON by default
 // P-UI-131h: THE EDGE'S TWO HALVES, each one surface of its own. The bevel derives a LIT
 // tone (top/left) and a SHADED one (bottom) from the edge colour; the user can now pin
 // either half instead - clrNONE = AUTO, i.e. keep the derivation, and -1 opacity =
@@ -404,6 +416,7 @@ enum FactorySetting
      FF_MAX_LABEL_W,       // inpMaxLabelWidth (P-UI-131)
      FF_USE_LEG_ATR,       // inpUseLegATR (P-LEGATR — appended: FF_ addresses never renumber)
      FF_TH_VOLNORM,        // inpTHVolNorm (P-TH-VOLNORM — appended: FF_ addresses never renumber)
+     FF_ZONE_LINK,         // inpZoneBandLink (P-ZB-13/23 — appended: FF_ addresses never renumber)
      FF_COUNT
 };
 static double g_factoryDefaults[FF_COUNT];
@@ -477,6 +490,7 @@ void RuntimeSettingsInit()
     g_factoryDefaults[FF_MAX_LABEL_W]         = inpMaxLabelWidth;
     g_factoryDefaults[FF_USE_LEG_ATR]         = inpUseLegATR;   // P-LEGATR (seeded HERE, above the #defines, like every mirror)
     g_factoryDefaults[FF_TH_VOLNORM]          = inpTHVolNorm;   // P-TH-VOLNORM (OFF = classic TH)
+    g_factoryDefaults[FF_ZONE_LINK]           = inpZoneBandLink ? 1.0 : 0.0;   // P-ZB-13 (seeded HERE, above the #defines)
 #ifndef BUILD_LITE
     // TH3TOOL-ON (2026-09-19): restored from TH3TOOL-OFF.
     g_factoryDefaults[FF_ENABLE_TH3]          = inpEnableTH3Tool;
@@ -610,6 +624,9 @@ void RuntimeSettingsInit()
    g_midZoneBorderStyle = inpMidZoneBorderStyle;
    g_midZoneBorderWidth = inpMidZoneBorderWidth;
    g_midZoneBorderTransparency = inpMidZoneBorderTransparency;   // P-UI-63
+   // P-ZB-13/23 (MT5 port 2026-11-20): the LINK STEP switch is seeded from its own
+   // input HERE, above the #defines, exactly like every other mirror.
+   g_zoneBandLink = inpZoneBandLink;
 
    // [08] LEVEL STYLE / LINES + [09] VISIBILITY / STRUCTURE & TRIGGER
    g_showStructure = inpShowStructure;
@@ -704,6 +721,9 @@ void RuntimeSettingsInit()
 #define inpMidZoneBorderStyle g_midZoneBorderStyle
 #define inpMidZoneBorderWidth g_midZoneBorderWidth
 #define inpMidZoneBorderTransparency g_midZoneBorderTransparency
+// P-ZB-13/23 (MT5 port 2026-11-20): ONE name for the switch - the panel row, the
+// drag and the persistence all read it, never a second copy.
+#define inpZoneBandLink g_zoneBandLink
 #define inpZoneEdgeTopColor g_zoneEdgeTopColor
 #define inpZoneEdgeBottomColor g_zoneEdgeBottomColor
 #define inpZoneEdgeTopTransparency g_zoneEdgeTopTransparency
@@ -1033,6 +1053,20 @@ void RSSetNext(const string name, const double value)
    }
 }
 
+// P-ZB-06 (MT5 port 2026-11-20): a PER-PERIOD key written beside the shadow. The
+// value is a hand shape for THIS period's band, so the name carries the period - and
+// that is exactly what a positional shadow cannot track. One guarded write, same
+// dirty flag and flush request as every other override.
+void RSPutPeriodKey(const string name, const double value)
+{
+   if(GlobalVariableCheck(name) && GlobalVariableGet(name) == value) return;   // already on disk
+   if(g_gvShadowDry) return;
+   GlobalVariableSet(name, value);
+   s_rsDirty = true;
+   s_rsWrites++;
+   RSNameWriter(name);
+}
+
 // Only a pass that really wrote something pays the terminal-wide disk flush.
 void RSShadowCommit()
 {
@@ -1314,6 +1348,14 @@ void RuntimeSettingsSaveOverrides()
    RSSetNext(p + "SSFA", g_sessFill); RSSetNext(p + "SSDZ", g_sessDst ? 1 : 0); RSSetNext(p + "SSTV", g_sessTv); RSSetNext(p + "SSTS", g_sessStrip ? 1 : 0); RSSetNext(p + "SSBU", g_sessSrvUtc);   // P-SESS-14/15/18/19/23 (one line: the 1500 ceiling)
    for(int ss = 0; ss < SESS_SLOTS; ss++)
       RSSetNext(p + "SS" + IntegerToString(ss), g_sessSlot[ss]);
+   // P-ZB-06/13/23 (MT5 port 2026-11-20): the band's own numbers. LINK rides the
+   // ordinary shadow; the two OFFSETS are per-PERIOD keys (`ZOU<period>`), and a
+   // per-period key cannot ride a POSITIONAL shadow - its name changes with the
+   // chart's period while its slot index does not, so a same-value compare would
+   // skip the write to the new name. Same dirty/flush contract, change-guarded.
+   RSSetNext(p + "ZL", g_zoneBandLink ? 1.0 : 0.0);
+   RSPutPeriodKey(p + "ZOU" + IntegerToString((int)Period()), g_zoneBandUpOff);
+   RSPutPeriodKey(p + "ZOD" + IntegerToString((int)Period()), g_zoneBandDownOff);
    RSShadowCommit();
 }
 
@@ -1420,7 +1462,38 @@ void RuntimeSettingsLoadOverrides()
       GlobalVariableSet(p + "MZ2", 1.0);
    }
    if(GlobalVariableCheck(p + "ZT"))  g_midZoneTransparency = ClampSettingInt((int)GlobalVariableGet(p + "ZT"), 0, 100);
-   if(GlobalVariableCheck(p + "ZH"))  g_midZoneHeightPercent = ClampSettingInt((int)GlobalVariableGet(p + "ZH"), 1, 100);
+   // P-ZB-14b (MT5 port 2026-11-20): 100 % of the pattern step P=interval/2 — the
+   // bands TILE the ladder. A chart that saved the OLD 33 % is migrated ONCE and its
+   // key rewritten, or the terminal keeps loading 33 and the fix reads as «sometimes
+   // works». Absent key = the shipped 100.
+   {
+      double zhSaved = GlobalVariableCheck(p + "ZH") ? GlobalVariableGet(p + "ZH") : 100.0;
+      if(MathRound(zhSaved) == 33.0) { zhSaved = 100.0; GlobalVariableSet(p + "ZH", 100.0); }
+      g_midZoneHeightPercent = ClampSettingInt((int)MathRound(zhSaved), 1, 100);
+   }
+   // P-ZB-13/23 (MT5 port 2026-11-20): LINK STEP ships ON; a chart that saved ZL=0
+   // from before the switch existed is migrated ONCE (stamp ZLM), so the shipped
+   // default is what the user sees. A later OFF is the user's own choice and stays.
+   if(!GlobalVariableCheck(p + "ZLM"))
+   {
+      if(GlobalVariableCheck(p + "ZL")) GlobalVariableSet(p + "ZL", 1.0);
+      GlobalVariableSet(p + "ZLM", 1.0);
+   }
+   if(GlobalVariableCheck(p + "ZL")) g_zoneBandLink = (GlobalVariableGet(p + "ZL") > 0.5);
+   // P-ZB-06/15: the two hand-set edges of THIS period. The band is SYMMETRIC, so a
+   // legacy per-side save loads as ONE half (the larger) - an old asymmetric shape
+   // cannot paint a lopsided band.
+   {
+      string upKey = p + "ZOU" + IntegerToString((int)Period());
+      string dnKey = p + "ZOD" + IntegerToString((int)Period());
+      if(GlobalVariableCheck(upKey)) g_zoneBandUpOff   = MathMax(0.0, MathMin(1.0e6, GlobalVariableGet(upKey)));
+      if(GlobalVariableCheck(dnKey)) g_zoneBandDownOff = MathMax(0.0, MathMin(1.0e6, GlobalVariableGet(dnKey)));
+      if(g_zoneBandUpOff > 0.0 || g_zoneBandDownOff > 0.0)
+      {
+         double oneHalf = MathMax(g_zoneBandUpOff, g_zoneBandDownOff);
+         g_zoneBandUpOff = oneHalf; g_zoneBandDownOff = oneHalf;
+      }
+   }
    if(GlobalVariableCheck(p + "ZB"))  g_midZoneBorderStyle = (ENUM_LINE_STYLE)ClampSettingInt((int)GlobalVariableGet(p + "ZB"), 0, 4);
    if(GlobalVariableCheck(p + "ZW"))  g_midZoneBorderWidth = ClampSettingInt((int)GlobalVariableGet(p + "ZW"), 1, 5);
    // P-UI-63: absent key = the edge follows the band's value (the pre-split look), because
