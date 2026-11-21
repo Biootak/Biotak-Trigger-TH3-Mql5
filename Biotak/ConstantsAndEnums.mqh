@@ -731,8 +731,13 @@ enum ENUM_ZONE_STYLE {
 // TH3 Drawing Mode
 //     TH3 (Steps       AB=CD)
 enum ENUM_TH3_DRAWING_MODE {
-    TH3_MODE_STEPS = 0,         // Steps Mode (2-point drag)
-    TH3_MODE_ABCD = 1           // AB=CD Mode (3-point click: A, B, C       calculates D)
+    TH3_MODE_STEPS = 0,         // RETIRED (P-TH3-STEP-18): 2-point drag superseded by ABCD;
+                                // kept so persisted OV_D3 values 0/1 still clamp cleanly
+    TH3_MODE_ABCD = 1,          // AB=CD Mode (3-point click: A, B, C       calculates D)
+    TH3_MODE_LEG = 2            // P-TH3-STEP-22: single-leg mode - 2 clicks
+                                // (start -> end); the leg IS the CD impulse,
+                                // A=B=C collapse onto the start so the SAME
+                                // wave-energy formula answers (E=leg, /3, SF)
 };
 
 // NOTE: TH3_TEST_FREQUENCIES[] removed   replaced by Binary Subdivision Frequency System

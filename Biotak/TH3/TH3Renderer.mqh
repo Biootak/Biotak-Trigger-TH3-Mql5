@@ -49,7 +49,7 @@ void TH3LogFileAppend(const string line)
     }
     string fn = StringFormat("TH3LOG_%s_%d.csv", safe, Period());
     int h = FileOpen(fn, FILE_READ | FILE_WRITE | FILE_TXT);
-    if(h < 0) return;
+    if(h == INVALID_HANDLE) return;
     if(FileSize(h) == 0)
         FileWriteString(h, "# pat,chart,st,R,closed,K,rung,owner,q,pb,synth,macro,lock,step,proof,deep\n");
     FileSeek(h, 0, SEEK_END);
@@ -514,6 +514,28 @@ string TH3FamilyBaseOf(const string objName)
     return pre + StringSubstr(tail, 0, di);
 }
 
+// Is this object one of the family's ANCHORS (the ink a hand deletes or drags
+// to break it)? The base is matched inside the name rather than as a prefix so
+// a caller that already reduced the family keeps its answer.
+bool TH3IsFamilyAnchorName(const string base, const string objName)
+{
+    if(base == "") return false;
+    int at = StringFind(objName, base);
+    if(at < 0) return false;
+    string suf = StringSubstr(objName, at + StringLen(base));   // "" / "_Hi" / "_Point_A" ...
+    // P-TH3-LEG-01: a LEG is the measure's shape — its ONLY selectable ink is
+    // `_Line`; the point names it never draws are stale paint, not anchors.
+    TH3Pattern lp;
+    if(TH3PatternStoreGet(base, lp) &&
+       TH3CoordsAreLeg(lp.A.time, lp.A.price, lp.B.time, lp.B.price,
+                       lp.C.time, lp.C.price))
+        return (suf == "_Line");
+    if(suf == "_Line_AB" || suf == "_Line_BC" || suf == "_Line_CD") return true;
+    if(suf == "_Point_A" || suf == "_Point_D") return true;
+    if(suf == "_Point_B" || suf == "_Point_C") return true;
+    return false;
+}
+
 //+------------------------------------------------------------------+
 //| P-TH3-DEL2 (2026-09-22) -- THE ANCHORS DECIDE. A family whose    |
 //| A/B/C points and AB/BC leg lines all stand is INTACT: a member   |
@@ -527,6 +549,17 @@ string TH3FamilyBaseOf(const string objName)
 //+------------------------------------------------------------------+
 bool TH3FamilyAnchorsAlive(const string base)
 {
+    // P-TH3-STEP-23: a LEG family never births _Point_B/_Point_C (the collapse
+    // draws two ends); P-TH3-LEG-01 replaced those ends' arrows with the measure
+    // tool's ring handles, so the leg's anchors are the two rings + its line.
+    TH3Pattern legPat;
+    if(TH3PatternStoreGet(base, legPat) &&
+       TH3CoordsAreLeg(legPat.A.time, legPat.A.price,
+                       legPat.B.time, legPat.B.price,
+                       legPat.C.time, legPat.C.price))
+        return (ObjectFind(0, base + "_H1")   >= 0 &&
+                ObjectFind(0, base + "_H2")   >= 0 &&
+                ObjectFind(0, base + "_Line") >= 0);
     if(ObjectFind(0, base + "_Point_A") < 0) return false;
     if(ObjectFind(0, base + "_Point_B") < 0) return false;
     if(ObjectFind(0, base + "_Point_C") < 0) return false;
@@ -625,11 +658,54 @@ int TH3InfoWrap(const string text, const int maxLen, string &lines[])
 
 // Delete every caption line of one pattern (the surplus lines included) AND the
 // plate that carried them: half a readout left behind is a dark empty bar.
+// ── P-TH3-INFO-13c (2026-11-15) — OUR OWN CAPTION DROP IS NEVER THE HAND'S ──
+// The delete handler tells a hand from housekeeping by ONE state question
+// (`TH3InfoRowsLit`, below), and that question has a measured hole. MEASURED
+// 2026-11-15 05:08:14 on the live journal: one leg, and EIGHT `TH3CAP dismissed`
+// lines ~4 s after it — the visit duration. The expiry masks the rows and drops
+// the plate, a redraw is already re-lighting them (P-TH3-INFO-13's "a redraw
+// re-arms"), and each queued OBJECT_DELETE then arrives with the rows LIT, so
+// every caption our own clock put away read as a hand delete and latched off for
+// that base's whole life: «لیبل اطلاعات فقط یکبار همون اول نشون میده».
+// So every caption member THIS module drops is recorded by NAME first, and the
+// handler asks the ring before it believes the terminal. A plate the user really
+// took is not in the ring. Bounded: the rows are ≤ TH3_INFO_MAX_LINES per family
+// plus one plate, and the ring only ever holds names, never objects.
+#define TH3_INFO_OWN_DEL 64
+string s_th3InfoOwnDel[TH3_INFO_OWN_DEL];
+int    s_th3InfoOwnDelN = 0;
+int    s_th3InfoOwnDelHead = 0;
+
+bool TH3InfoOwnDropSeen(const string nm)
+{
+    if(nm == "") return false;
+    for(int i = 0; i < s_th3InfoOwnDelN; i++)
+        if(s_th3InfoOwnDel[i] == nm) return true;
+    return false;
+}
+
+void TH3InfoOwnDelete(const string nm)
+{
+    if(nm == "") return;
+    if(!TH3InfoOwnDropSeen(nm))
+    {
+        int slot;
+        if(s_th3InfoOwnDelN < TH3_INFO_OWN_DEL) slot = s_th3InfoOwnDelN++;
+        else
+        {
+            slot = s_th3InfoOwnDelHead;
+            s_th3InfoOwnDelHead = (s_th3InfoOwnDelHead + 1) % TH3_INFO_OWN_DEL;
+        }
+        s_th3InfoOwnDel[slot] = nm;
+    }
+    if(ObjectFind(0, nm) >= 0) ObjectDelete(0, nm);
+}
+
 void TH3InfoFamilyDelete(const string base)
 {
     for(int line = 0; line < TH3_INFO_MAX_LINES; line++)
-        ObjectDelete(0, TH3InfoLineName(base, line));
-    ObjectDelete(0, TH3InfoPlateName(base));
+        TH3InfoOwnDelete(TH3InfoLineName(base, line));
+    TH3InfoOwnDelete(TH3InfoPlateName(base));
 }
 
 //+------------------------------------------------------------------+
@@ -660,7 +736,7 @@ void TH3InfoFamilyDelete(const string base)
 void TH3InfoFamilyPlateDrop(const string base)
 {
     string plate = TH3InfoPlateName(base);
-    if(ObjectFind(0, plate) >= 0) ObjectDelete(0, plate);
+    TH3InfoOwnDelete(plate);   // P-TH3-INFO-13c: our drop, never the hand's
 }
 
 // Rebuild the plate from the family's contiguous rows. False = nothing to
@@ -719,7 +795,7 @@ bool TH3InfoFamilyPlateGrow(const string base)
     for(int line = 0; line < n; line++)
     {
         string nm = TH3InfoLineName(base, line);
-        ObjectDelete(0, nm);
+        TH3InfoOwnDelete(nm);   // P-TH3-INFO-13c: the rebuild's own delete
         TH3RORowAt(nm, rows[line], corner, nearX,
                    TH3RORowY(topY, line, fontPt, corner), fontPt,
                    line, n, true);
@@ -784,6 +860,32 @@ void TH3InfoOffAdd(const string base)
     }
     for(int i = 1; i < TH3_INFO_OFF_MAX; i++) g_th3InfoOff[i - 1] = g_th3InfoOff[i];
     g_th3InfoOff[TH3_INFO_OFF_MAX - 1] = base;
+}
+
+//+------------------------------------------------------------------+
+//| P-TH3-INFO-15 — THE LAPSED VISIT IS DARK UNTIL THE NEXT ARM.    |
+//|                                                                  |
+//| The report: «لیبل اطلاعات بعد چند ثانیه پاک نمیشه». The expiry   |
+//| (P-TH3-INFO-13) drops the family into EXACTLY the shape the heal |
+//| net reads as damage — rows masked, plate gone — and zeroes the   |
+//| clock. The very next 250 ms tick then ran TH3InfoFamilyVerify on |
+//| it, which unmasked the rows and grew the plate back, while       |
+//| TH3InfoVisitPending() stayed false forever: the caption came back |
+//| once and never left again. RepositionABCDInfoLabels asks the same |
+//| verify for every store pattern, so the mark is checked INSIDE     |
+//| verify — one owner, every caller covered.                        |
+//|                                                                  |
+//| The mark lifts ONLY through TH3InfoVisitArm — the one verb every  |
+//| genuine light path already ends in (a redraw of the active        |
+//| family, SetVisible's light branch, the click re-show). A verify   |
+//| grow deliberately does NOT arm, so the heal can never launder a   |
+//| lapsed visit back into a live one.                                |
+//+------------------------------------------------------------------+
+string g_th3InfoVisitLapsedBase = "";
+
+bool TH3InfoVisitLapsed(const string base)
+{
+    return (base != "" && g_th3InfoVisitLapsedBase == base);
 }
 
 // Do the family's rows still stand LIT? This is the discriminator the delete
@@ -869,7 +971,7 @@ void TH3InfoFamilyReposition(const string base, const int topY)
     // as a dark empty bar (the user's top-left box). Rows are counted by
     // EXISTENCE above (a hidden row still counts), so this only ever removes a
     // true orphan instead of moving it.
-    if(rows <= 0) { ObjectDelete(0, plate); return; }
+    if(rows <= 0) { TH3InfoOwnDelete(plate); return; }
     TH3ROSetY(plate, TH3ROPlateY(topY, rows, fontPt, inpABCDInfoCorner));
 }
 
@@ -931,7 +1033,7 @@ void TH3InfoOrphanPlateSweep(const bool force = false)
         {
             if(ObjectFind(0, TH3InfoLineName(base, line)) >= 0) { anyRow = true; break; }
         }
-        if(!anyRow) ObjectDelete(0, nm);
+        if(!anyRow) TH3InfoOwnDelete(nm);
     }
 }
 
@@ -948,6 +1050,10 @@ void TH3InfoFamilyVerify(const string base, const bool isActive)
     // P-TH3-DEL4: the dismissed readout has nothing to verify — and the heal
     // net asks here, so this is where a resurrection would have started.
     if(TH3InfoOff(base)) { TH3InfoFamilyDelete(base); return; }
+    // P-TH3-INFO-15: a LAPSED visit is dark by design — mask + no plate IS its
+    // shape, not damage. Enforce the dark half and leave; only an arm (a real
+    // light path) may lift the mark.
+    if(TH3InfoVisitLapsed(base)) { TH3InfoFamilySetVisible(base, false); return; }
     int rows = 0;
     for(int line = 0; line < TH3_INFO_MAX_LINES; line++)
         if(ObjectFind(0, TH3InfoLineName(base, line)) >= 0) rows++;
@@ -1001,6 +1107,19 @@ void TH3InfoFamilyVerify(const string base, const bool isActive)
 // 0 = permanent (the input's own contract).
 uint g_th3InfoVisitUntilMs = 0;
 
+// ── P-TH3-INFO-16 — THE CAPTION KEEPS THE LEG BOX'S CLOCK (P-LM-26b) ──
+// The user: «موقع موس روش میره متوقف بشه مثل قبل» — the same pause the leg
+// measure's plate already has, on the SAME input's duration. A pause is a
+// STATE, never a renewal: on the enter edge the REMAINING ms is remembered,
+// the sweep skips a paused visit, and the leave edge resumes from that
+// remainder — the cursor resting on the plate cannot run the clock out from
+// under the reader, and leaving gives back the rest of the visit instead of
+// restarting it. The plate is the family's one measurable rect (its rows are
+// inside it by construction, TH3ROPlateH/W), so the hit test reads the same
+// object the paint wrote — no second grid.
+bool g_th3InfoVisitPaused   = false;
+uint g_th3InfoVisitRemainMs = 0;
+
 // The active family's visit still has time on it.
 bool TH3InfoVisitPending() { return (g_th3InfoVisitUntilMs != 0); }
 
@@ -1009,6 +1128,15 @@ bool TH3InfoVisitPending() { return (g_th3InfoVisitUntilMs != 0); }
 // is a drop.
 void TH3InfoVisitArm()
 {
+    // P-TH3-INFO-15: an arm IS a light path touching the active family — the
+    // lapsed mark lifts only for the family being armed, so another pattern's
+    // redraw cannot resurrect a caption that already expired.
+    if(g_th3InfoVisitLapsedBase == g_activeABCDPattern)
+        g_th3InfoVisitLapsedBase = "";
+    // P-TH3-INFO-16: a fresh arm is a fresh visit — an old pause cannot carry
+    // its remainder into a clock that was just restarted.
+    g_th3InfoVisitPaused   = false;
+    g_th3InfoVisitRemainMs = 0;
     // P-TH3-DEL4: a dismissed readout buys no visit — an armed clock would
     // expire into a drop of whatever caption IS up, i.e. the user's delete
     // would take a DIFFERENT pattern's readout with it one duration later.
@@ -1026,6 +1154,13 @@ void TH3InfoFamilyDropActive()
 {
     string base = g_activeABCDPattern;
     if(base == "") return;
+    // P-TH3-INFO-15: mark the lapse BEFORE the drop — the mask+no-plate shape
+    // it leaves is exactly what verify reads as damage, and without the mark
+    // the heal net grew the family back 250 ms later (clock already 0, so it
+    // never expired again: «لیبل اطلاعات پاک نمیشه»).
+    g_th3InfoVisitLapsedBase = base;
+    g_th3InfoVisitPaused     = false;
+    g_th3InfoVisitRemainMs   = 0;
     TH3InfoFamilySetVisible(base, false);
 }
 
@@ -1040,6 +1175,8 @@ void TH3InfoFamilyDismiss(const string base)
     TH3InfoOffAdd(base);
     TH3InfoFamilyDelete(base);
     g_th3InfoVisitUntilMs = 0;
+    g_th3InfoVisitPaused  = false;
+    g_th3InfoVisitRemainMs = 0;
     // P-TH3-DEL4 witness: one line per dismissal, the same shape the heal net's
     // own TH3CAP line uses, so a "it came back" report has a number to read.
     Print("TH3CAP dismissed ", base, " st=", IntegerToString((long)TimeCurrent()));
@@ -1054,7 +1191,14 @@ void TH3InfoFamilyDismiss(const string base)
 void TH3InfoOnMemberDelete(const string objName, const string base)
 {
     if(ObjectFind(0, objName) >= 0) return;    // our rebuild put it back
+    // P-TH3-INFO-13c: a name THIS module dropped on purpose (a visit expiry, a
+    // rebuild, an orphan sweep) is housekeeping however LIT the surviving rows
+    // are by the time the queued event lands.
+    if(TH3InfoOwnDropSeen(objName)) return;
     if(!TH3InfoRowsLit(base)) return;          // our own drop: the rows went dark first
+    // The witness names the MEMBER, not just the base: a dismissal is a latch for
+    // the base's whole life, so the next report carries the object that did it.
+    Print("TH3CAP taken ", objName, " base=", base, " st=", IntegerToString((long)TimeCurrent()));
     TH3InfoFamilyDismiss(base);
 }
 
@@ -1079,6 +1223,10 @@ void TH3InfoCaptionHeal()
     // gone because a hand took it is not "damaged", and healing it here is
     // exactly the 250 ms resurrection the report would see.
     if(TH3InfoOff(base)) return;
+    // P-TH3-INFO-15: a lapsed visit is dark BY DESIGN — without this the heal
+    // read mask+no-plate as damage, verified the family back lit, and printed
+    // "TH3CAP healed" every 250 ms forever (the clock was already 0).
+    if(TH3InfoVisitLapsed(base)) return;
     // P-TH3-INFO-13 (2026-09-22): the caption is a TIMED VISITOR first. The
     // user's order: «لیبل مود ها و لیبل abcd باید بعد چند ثانیه حذف بشن
     // هرچی که اطلاعاتی هستش» — every info readout leaves after a few
@@ -1087,7 +1235,8 @@ void TH3InfoCaptionHeal()
     // heal can never resurrect an expired visit. Duration is the SAME input
     // the mode rows answer (inpModeLabelDuration, 0 = permanent). A redraw
     // (a re-step, a drag, a settings press) re-arms the clock below.
-    if(TH3InfoVisitPending() && !TickDeadlinePending(g_th3InfoVisitUntilMs))
+    if(TH3InfoVisitPending() && !g_th3InfoVisitPaused &&
+       !TickDeadlinePending(g_th3InfoVisitUntilMs))
     {
         TH3InfoFamilyDropActive();
         g_th3InfoVisitUntilMs = 0;
@@ -1115,6 +1264,44 @@ void TH3InfoCaptionHeal()
           " rows=", rows,
           " masked=", (masked ? 1 : 0), " plate=", (hasPlate ? 1 : 0));
     ThrottledChartRedraw();
+}
+
+// P-TH3-INFO-16: the hover edge, fed by the router's MOUSE_MOVE (the same seat
+// LegInfoHoverAt answers). Enter captures the REMAINING ms once; every later
+// move inside changes nothing (a renewal would be the P-LM-26b bug — the clock
+// dies the instant the hand rests); the leave edge resumes from the remainder.
+// A family with no live visit has nothing to pause, and a plate that is gone
+// (expired, muted, lapsed) reads as "outside" so a stuck pause always resolves.
+void TH3InfoCaptionHoverAt(const int mx, const int my)
+{
+    string base  = g_activeABCDPattern;
+    string plate = (base == "" ? "" : TH3InfoPlateName(base));
+    bool inside = false;
+    if(plate != "" && TH3InfoVisitPending() && ObjectFind(0, plate) >= 0)
+    {
+        int x = (int)ObjectGetInteger(0, plate, OBJPROP_XDISTANCE);
+        int y = (int)ObjectGetInteger(0, plate, OBJPROP_YDISTANCE);
+        int w = (int)ObjectGetInteger(0, plate, OBJPROP_XSIZE);
+        int h = (int)ObjectGetInteger(0, plate, OBJPROP_YSIZE);
+        inside = (w > 0 && h > 0 && mx >= x && my >= y && mx <= x + w && my <= y + h);
+    }
+    if(inside)
+    {
+        if(!g_th3InfoVisitPaused)
+        {
+            int rem = (int)(g_th3InfoVisitUntilMs - (uint)GetTickCount());
+            if(rem < 0) rem = 0;                 // already spent: enter cannot revive it
+            g_th3InfoVisitRemainMs = (uint)rem;
+            g_th3InfoVisitPaused   = true;
+        }
+        return;
+    }
+    if(g_th3InfoVisitPaused)
+    {
+        g_th3InfoVisitUntilMs = (uint)GetTickCount() + g_th3InfoVisitRemainMs;
+        g_th3InfoVisitPaused   = false;
+        g_th3InfoVisitRemainMs = 0;
+    }
 }
 
 // ── P-TH3-INFO-04 — THE CAPTION WRITER: text in, a boxed readout out ──
@@ -1155,7 +1342,7 @@ int TH3InfoFamilyDraw(const string base, const string text,
     {
         if(ObjectFind(0, plate) < 0)
             for(int line = 0; line < TH3_INFO_MAX_LINES; line++)
-                ObjectDelete(0, TH3InfoLineName(base, line));
+                TH3InfoOwnDelete(TH3InfoLineName(base, line));
 
         TH3ROPlateAt(plate, inpABCDInfoCorner,
                      TH3ROPlateX(inpABCDInfoXDistance, inpABCDInfoCorner),
@@ -1169,7 +1356,7 @@ int TH3InfoFamilyDraw(const string base, const string text,
         string nm = TH3InfoLineName(base, line);
         if(line >= n)
         {
-            if(ObjectFind(0, nm) >= 0) ObjectDelete(0, nm);
+            if(ObjectFind(0, nm) >= 0) TH3InfoOwnDelete(nm);
             continue;
         }
         TH3RORowAt(nm, lines[line], inpABCDInfoCorner, inpABCDInfoXDistance,
@@ -1188,12 +1375,320 @@ int TH3InfoFamilyDraw(const string base, const string text,
 }
 
 #endif // TH3_RENDERER_A_MQH
+
+//+------------------------------------------------------------------+
+//| P-TH3-DRAG-01 — WHERE THE DRAGGABLE MARKER IS PAINTED.           |
+//| The arrow sits just outside its candle, while the ANCHOR is the  |
+//| pivot's price. The drag therefore cannot read the marker's price  |
+//| as the new pivot (that is the paint offset, and every drag added  |
+//| it again -- the leg walked away instead of following the hand).   |
+//| ONE owner: the paint loop below seats the arrow with this, and    |
+//| the drag turns «where the terminal put the marker» back into a    |
+//| travel by asking the same function where it WAS.                 |
+//| A LEG is the measure tool's picture: its two handles sit ON the   |
+//| pivots (onAnchor), so the dot the hand grabs IS the anchor.       |
+//+------------------------------------------------------------------+
+double TH3PointSeatPrice(const datetime t, const double p, const double pipSize,
+                         const bool onAnchor = false)
+{
+    if(onAnchor) return p;
+    int barIndex = iBarShift(NULL, 0, t);
+    if(barIndex < 0) return p;
+    double high = iHigh(NULL, 0, barIndex);
+    double low  = iLow(NULL, 0, barIndex);
+    double mid  = (high + low) / 2.0;
+    double offset = (high - low) * 0.15;        // 15% of the candle's range
+    double minOffset = pipSize * 10;
+    if(offset < minOffset) offset = minOffset;
+    return (p >= mid) ? (high + offset) : (low - offset);
+}
+
+//+------------------------------------------------------------------+
+//| P-TH3-STEP-32 (2026-11-16) — THE BASE AS THE CONFIRMER.          |
+//|                                                                  |
+//| The base does NOT scale the step (measured: S*/L is 0.400 at      |
+//| B=0.71L and 0.385 at B=0.39L — no relation). But a base is BUILT  |
+//| of whole steps: it is a box the market crossed in N strides. So   |
+//| it cannot size the step, but it can CHOOSE among the harmonic      |
+//| candidates around 3L/8:                                          |
+//|     S = {0.75, 1.00, 1.25, 1.50} x (3L/8)                         |
+//|     n = round(B / S)      fit = |B - n*S| / B                      |
+//|     pick the smallest fit; a harmonic nearer 1.00 wins a tie.      |
+//|                                                                  |
+//| MEASURED on the three charts:                                     |
+//|   sample 6  B=210.7  L=295  ->  3L/8 x1.00, B = 2 steps (5% fit)  |
+//|   sample 7  B=166.8  L=430  ->  3L/8 x1.00, B = 1 step  (3%-3.3%)   |
+//|   sample 5  B=20.6   L=70   ->  3L/8 x0.75, B = 1 step (4.4%)     |
+//| i.e. on the two unconstrained samples the base CONFIRMS the law,  |
+//| and on the Ret-bound one it only asks for a slightly smaller step  |
+//| (19.7 <= S* = 40, still admissible).                              |
+//| When the base is smaller than half a step it carries no           |
+//| information and the law is left alone.                            |
+//+------------------------------------------------------------------+
+double TH3BaseConfirmedStep(const double s0, const double basePips,
+                            double &harmOut, double &fitOut, int &boxesOut)
+{
+   harmOut = 0.0; fitOut = 0.0; boxesOut = 0;
+   if(s0 <= 0.0) return 0.0;
+   double pipSize = GetCachedPipSize();
+   if(pipSize <= 0.0) pipSize = Point;
+   double s0Pips = s0 / pipSize;
+   if(basePips <= 0.0 || s0Pips <= 0.0) return s0;
+
+   // P-TH3-STEP-34 (2026-11-16) — THE FULL QUARTER GRID.
+   // The trader's rule is not a short list: «هر ۰.۲۵ صدم تغییر می‌کند» — the
+   // move out of a base lives on EVERY quarter multiple of that base. So the
+   // grid is enumerated end to end, q = 0.25, 0.50, ... 12.00 (48 scenarios),
+   // and the base supplies a TICK SIZE of B/12 while the leg supplies the
+   // magnitude:
+   //     S = B * q / 3 ,   q on the quarter grid
+   // The law 3L/8 is the estimate; the grid snaps it DOWN to the largest value
+   // that does not exceed it, so rule (I) 3S <= R can never be broken.
+   double best = 0.0, bestMul = 0.0, bestQ = 0.0, bestD = DBL_MAX;
+   double smallest = DBL_MAX, smallestMul = 0.0, smallestQ = 0.0;
+   for(double q = 0.25; q <= 12.0001; q += 0.25)
+   {
+      double cand = basePips * q / 3.0;              // step in pips
+      if(cand <= 0.0) continue;
+      // P-TH3-STEP-36 (2026-11-16) — SNAP DOWN, ALWAYS.
+      // The quarter that q0 lands on is a coin flip, and the two directions
+      // are NOT symmetric:
+      //   rounding UP   -> T3 sits one click past the turn -> NEVER FILLS
+      //   rounding DOWN -> T3 fills a quarter-base early -> a smaller profit
+      // MEASURED on the D1 sample of 2026.04.16: q0 ~ 2.9, true q = 2.75.
+      // Nearest rounded to 3.00 -> T3 1.14075 while the low was 1.1430: the
+      // third rung was never touched. Down gives q = 2.75 -> S 122.6 ->
+      // T3 1.14284, 1.6 pips from that low. Sample 7 keeps its hit (2.75 ->
+      // 1.13766 vs 1.1350) and samples 5/6 keep filling. A quarter given away
+      // is cheaper than a rung that never prints.
+      if(cand <= s0Pips + 1e-9 && cand > best)
+      {
+         best = cand;
+         bestMul = cand / basePips;                  // S / B
+         bestQ = q;
+      }
+      if(cand < smallest)
+      {
+         smallest = cand;
+         smallestMul = cand / basePips;
+         smallestQ = q;
+      }
+   }
+   if(best <= 0.0)                                   // every grid value is above the law
+   {
+      best = smallest;
+      bestMul = smallestMul;
+      bestQ = smallestQ;
+   }
+   if(best <= 0.0) return s0;                        // no usable grid
+   harmOut  = bestMul;
+   fitOut   = bestQ;
+   boxesOut = 1;
+   return best * pipSize;
+}
+
+//+------------------------------------------------------------------+
+//| P-TH3-STEP-31 (2026-11-16) — THE T3 REACTION, MEASURED ON CHART. |
+//|                                                                  |
+//| The trader's rule is "at the third rung the market gives back at   |
+//| least one whole step". That is a fact about the bars, so the box  |
+//| now states it instead of leaving the eye to guess:                 |
+//|   - find the first closed bar that touches T3 = D -/+ 3*step,     |
+//|   - take the extreme there,                                    |
+//|   - walk forward until price travels ONE MORE STEP beyond that      |
+//|     extreme (that is where the reaction is over — the step is its  |
+//|     own scale, so no bar count has to be chosen),                 |
+//|   - return the retrace in price.                                  |
+//| 0 means T3 was never touched (the step is too big for this move). |
+//|                                                                  |
+//| P-TH3-STEP-38 (2026-11-16) — FIRST TURN ONLY.                     |
+//| The old loop scanned up to 400 bars forward until ANY bar touched |
+//| T3, so a reaction from a LATER swing was credited to T3. On the   |
+//| EURUSD D1 chart of 2025.12.19 the first swing turned at the blue  |
+//| base (~1.1488) before T3 (1.14232), yet the panel printed         |
+//| "T3 react 192.3p" from a touch three swings later. That is not a  |
+//| T3 reaction: the trade was already over. Stop the scan at the     |
+//| first full-step retracement of the FIRST swing. If T3 was not     |
+//| touched by then, return 0 — the step was too big for this move.   |
+//+------------------------------------------------------------------+
+//+------------------------------------------------------------------+
+//| P-TH3-STEP-41 (2026-11-16) — THE PARENT UNIT AT B.                |
+//| The trader's nested law needs TWO units, both known at B:         |
+//|   L = the leg A->B,  P = the swing that produced A.               |
+//| P is measured exactly the way the recorder stores Base_PrevLeg:  |
+//| the nearest confirmed opposite pivot strictly before A's time,   |
+//| scanned on the chart TF with the SAME six-condition scanner.      |
+//| No future bar is read (endTime = tStart).                         |
+//+------------------------------------------------------------------+
+double TH3ParentUnitAtB(const datetime tStart, const double pStart,
+                        const bool legStartIsHigh, const double pipSize)
+{
+   if(tStart <= 0 || pStart <= 0.0 || pipSize <= 0.0) return 0.0;
+   int sShift = iBarShift(NULL, 0, tStart, false);
+   if(sShift < 1) return 0.0;
+   TH3PivotSix piv[];
+   ArrayResize(piv, TH3_P6_MAX_PIVOTS);
+   int n = TH3SixPivotsScanTF(Period(), piv, TH3_P6_MAX_PIVOTS, 1200, tStart);
+   if(n <= 0) return 0.0;
+   datetime best = 0;
+   int bi = -1;
+   for(int i = 0; i < n; i++)
+   {
+      if(!piv[i].valid) continue;
+      if(piv[i].isHigh == legStartIsHigh) continue;   // the extreme A came FROM
+      if(piv[i].time >= tStart) continue;             // strictly before A
+      if(piv[i].time > best) { best = piv[i].time; bi = i; }
+   }
+   if(bi < 0) return 0.0;
+   return MathAbs(pStart - piv[bi].price) / pipSize;
+}
+
+double TH3ReactionAtRung(const datetime tFrom, const double pFrom,
+                         const bool dirDown, const double step, const int rungs)
+{
+   if(step <= 0.0 || tFrom <= 0 || pFrom <= 0.0) return 0.0;
+   double lvl = (dirDown ? pFrom - rungs * step : pFrom + rungs * step);
+   int startShift = iBarShift(NULL, 0, tFrom, false);
+   if(startShift <= 1) return 0.0;
+
+   bool hit = false;
+   double ext = 0.0;
+   double firstDeep = 0.0;
+   int walked = 0;
+   for(int s = startShift - 1; s >= 1 && walked < 400; s--, walked++)
+   {
+      double h = iHigh(NULL, 0, s), l = iLow(NULL, 0, s);
+      if(h <= 0.0 || l <= 0.0) continue;
+      if(!hit)
+      {
+         if(dirDown ? (l <= lvl) : (h >= lvl))
+         {
+            hit = true;
+            ext = (dirDown ? l : h);
+            continue;
+         }
+         // the first swing's own extreme, before T3 is reached
+         double deep = (dirDown ? l : h);
+         if(firstDeep == 0.0 || (dirDown ? (deep < firstDeep) : (deep > firstDeep)))
+            firstDeep = deep;
+         // one whole step back from that extreme IS the first turn
+         double backSoFar = (dirDown ? (h - firstDeep) : (firstDeep - l));
+         if(backSoFar >= step) return 0.0;   // T3 missed the first turn
+         continue;
+      }
+      // the swing is over once price has gone one more step past the extreme
+      if(dirDown ? (l < ext - step) : (h > ext + step)) break;
+      double cur = (dirDown ? h : l);
+      if(dirDown ? (cur > ext) : (cur < ext)) ext = cur;
+   }
+   if(!hit) return 0.0;
+   double react = (dirDown ? ext - lvl : lvl - ext);
+   return (react > 0.0 ? react : 0.0);
+}
+
+//+------------------------------------------------------------------+
+//| P-TH3-STEP-26 (2026-11-15) — THE MASTER STEP FOR 1-LEG + BASE.   |
+//|                                                                  |
+//| law ATR answered with the CHART's ATR (M15) while the box itself |
+//| said the pattern owns H1: 8.4p against a 58.8-pip drop whose     |
+//| reversal sat on 19.6 (58.8/3), so T3 blew through by 34 pips.     |
+//| This answers on the scale the structure actually lives on:       |
+//|   1. TH* = the OWNING TF's own rung (H1 15.8p), never the chart.  |
+//|   2. leg half = legPips/2, a two-step retracement cycle.          |
+//|   3. the hand-typed Base is normalised into boxes — n=round(B/s)  |
+//|      and geometric-meaned with the leg: S=sqrt((B/n)*s) — so a   |
+//|      Base spanning three gears cannot inflate the answer.        |
+//|   4. snap to the owner TF's liquidity gears 0.75..2.00 x TH*.    |
+//| EURUSD H1: 1.25 x 15.8 = 19.75p => T3 = 1.11811, while the       |
+//| chart's reversal low is 1.11812 (0.1 pip).                       |
+//+------------------------------------------------------------------+
+// one named choice, one place: the leg's extension divisor. The five samples
+// used /4, /5, /8, /2, /2 — a per-sample branch chosen after seeing the result,
+// which is exactly the lookahead this project forbids. Until the divisor is
+// fitted from data, it is ONE number here and nothing else.
+#define TH3_MASTER_LEG_DIV   2.0
+#define TH3_MASTER_CEIL_DIV  1.5
+
+double CalculateMasterStepOneLeg(const double legPips, const double basePips,
+                                 const int ownerTF, double &gearRatioOut)
+{
+   gearRatioOut = 1.0;
+   double pipSize = GetCachedPipSize();
+   if(pipSize <= 0.0) pipSize = Point;
+
+   //--- 1. the owning TF's rung — what the gears are snapped on
+   double thOwner = TH3PatternStepRungTF(ownerTF) / pipSize;
+   if(thOwner <= 0.0)
+   {
+      double a = iATR(NULL, ownerTF, 14, 1);
+      if(a != EMPTY_VALUE && a > 0.0) thOwner = a / pipSize;
+   }
+   if(thOwner <= 0.0 && legPips > 0.0) thOwner = legPips / 3.0;
+   if(thOwner <= 0.0) return 0.0;
+
+   //--- 2. the leg's kinetic step
+   double sLeg = legPips / TH3_MASTER_LEG_DIV;
+   if(sLeg <= 0.0) sLeg = thOwner;
+
+   //--- 3. the mother base, normalised into ITS OWN boxes by the CHART's rung,
+   //---    so a base that spans three gears is not read as "one step"
+   double sBase = sLeg;
+   if(basePips > 0.0)
+   {
+      double thChart = TH3PatternStepRungTF(Period()) / pipSize;
+      if(thChart <= 0.0)
+      {
+         double ac = iATR(NULL, Period(), 14, 1);
+         if(ac != EMPTY_VALUE && ac > 0.0) thChart = ac / pipSize;
+      }
+      if(thChart > 0.0)
+      {
+         int n = (int)MathRound(basePips / thChart);
+         if(n < 1) n = 1;
+         sBase = basePips / (double)n;
+      }
+      else sBase = basePips;
+   }
+
+   //--- 4. impedance coupling: the balance between the historical wall and
+   //---    the kinetic projectile
+   double sAnchor = MathSqrt(sBase * sLeg);
+
+   //--- 5. physical ceiling: the step may never balloon past the leg's own
+   //---    scale (the 89-pip-on-a-70-pip-leg failure)
+   double cap = (legPips > 0.0 ? legPips / TH3_MASTER_CEIL_DIV : 0.0);
+   if(cap > 0.0 && sAnchor > cap) sAnchor = cap;
+
+   //--- 6. quantum snap on the OWNER rung's gears, never crossing the ceiling
+   double gears[4] = {0.75, 1.00, 1.25, 1.50};
+   double best = 0.0, bestRatio = 0.0, minDiff = DBL_MAX;
+   for(int i = 0; i < 4; i++)
+   {
+      double cand = gears[i] * thOwner;
+      if(cap > 0.0 && cand > cap) continue;      // the ceiling is absolute
+      double diff = MathAbs(sAnchor - cand);
+      if(diff < minDiff)
+      {
+         minDiff = diff;
+         best = cand;
+         bestRatio = gears[i];
+      }
+   }
+   if(best <= 0.0)                              // no gear fits under the cap
+   {
+      best = sAnchor;
+      bestRatio = 0.0;                          // "coupled": no gear was applied
+   }
+   gearRatioOut = bestRatio;
+   return best * pipSize;          // price units, as baseUnit expects
+}
 // TH3Renderer_B.mqh - TH3Renderer.mqh split 2026-09-29: exact lines 969-2355, byte-identical, zero renames.
 #ifndef TH3_RENDERER_B_MQH
 #define TH3_RENDERER_B_MQH
 
 void DrawABCDPattern(string mainObjName, datetime tA, double pA, datetime tB, double pB,
-                     datetime tC, double pC, datetime tD = 0, double pD = 0)
+                     datetime tC, double pC, datetime tD = 0, double pD = 0,
+                     const bool dragLite = false)
 {
     if(IsIndicatorHidden()) return;   // P-UI-93: a hidden indicator paints nothing
     #ifdef ENABLE_DEBUG_LOGS
@@ -1270,7 +1765,7 @@ void DrawABCDPattern(string mainObjName, datetime tA, double pA, datetime tB, do
     double AB_Distance = MathAbs(pB - pA);
     double BC_Distance = MathAbs(pC - pB);
     double CD_Distance = MathAbs(pD - pC);
-    bool dirDown = (pD > pC);   // D is a high, reversal runs down; if D is a low (pD < pC), reversal runs up
+    bool dirDown = TH3ImpulseUp(tC, pC, tD, pD);   // impulse up -> D is a high, reversal runs down; impulse down -> reversal runs up
     bool isBullish = !dirDown;
     double frequency = GetCurrentTH3Frequency();
 
@@ -1279,42 +1774,180 @@ void DrawABCDPattern(string mainObjName, datetime tA, double pA, datetime tB, do
     double closedStep = 0, closedK = 0, closedRatio = 0;
     bool closedOK = TH3ClosedStepFromLegs(pB, pC, pD, closedStep, closedK, closedRatio);
     int cdBars = TH3ClosedBars(tC, tD);
-    int ownerTF = TH3ClosedOwnerTF(cdBars);
+    // P-TH3-STEP-20: the wave's kinetic energy names the owning octave —
+    // a 1200-pip spike in 6 bars can no longer claim the chart TF's small
+    // rung. The bar-count law stays as the floor: energy may UPGRADE the
+    // owner, never downgrade it (a slow many-bar drift keeps its scale).
+    int ownerTF = TH3WaveOwnerTF(AB_Distance, CD_Distance);
+    int barOwnerTF = TH3ClosedOwnerTF(cdBars);   // bar-count law (P-TH3-STEP-18)
+    if(ownerTF <= 0 || ownerTF < barOwnerTF) ownerTF = barOwnerTF;
     double seedRung = TH3PatternStepRungTF(ownerTF);
     if(seedRung <= 0) seedRung = TH3PatternStepRung();
     double pip0 = GetCachedPipSize();   // local: the seed/lock blocks sit above pipSize's decl
     if(pip0 <= 0) pip0 = Point;
 
-    // P-TH3-BASE-01 (2026-10-24, ported from MT4) — THE UNIFIED EQUATION, BASE
-    // AT 1:1. The trader's Base measurement enters the formula exactly as typed
-    // (CalculateUnifiedMasterStep, TH3Pivots.mqh): no division by 3, no
-    // `2.5 x rung` gate. TH3ClosedK above stays as the lock's diagnostic
-    // reference only — the decider ladder is TH3UnifiedK inside the function.
+    // P-TH3-STEP-17 (2026-11-14) — THE QUANTUM GEAR, ON EVERY CHART.
+    // The trader's Base measurement enters the formula exactly as typed
+    // (CalculateUnifiedMasterStep, TH3Pivots_B.mqh): no division by 3, no
+    // `2.5 x rung` gate. The pattern/base are the ANCHOR; the answer is
+    // snapped to the owning TF's gear (0.50/0.75/1.00/1.50/1.75/2.00 x TH*).
+    // TH3ClosedK above stays as the lock's diagnostic reference only — the
+    // decider ladder is TH3UnifiedK inside the function.
     double baseSize = TH3ManualBaseStep(inpTH3BaseRangePips, pip0);   // pips -> price, 1:1
     double uniRatio = (closedOK ? closedRatio : 0.0);
     if(!closedOK && BC_Distance > 0 && CD_Distance > 0)
         uniRatio = CD_Distance / BC_Distance;
-    double uniK = TH3UnifiedK(uniRatio);
+    // P-TH3-STEP-21: the continuous harmonic order rides the caption/log;
+    // the step itself is the invariant wave-energy closed form below.
+    double uniK = TH3WaveHarmonicK(uniRatio);
     double baseUnit = 0;
+    double waveEnergy = 0.0, waveScale = 1.0;
     string seedHow = "";
-    double uniStep = CalculateUnifiedMasterStep(CD_Distance, uniRatio, baseSize, seedRung);
+    // P-TH3-STEP-21: INVARIANT WAVE-ENERGY engine — E=sqrt(AB^2+CD^2),
+    // kin=E/(3*sqrt(1+(BC/CD)^2)), /max(1,sqrt(N/7)); no rung, no gear
+    // table, no regime. ownerTF above stays for the octave label and
+    // the lock diagnostic only — it no longer scales the step.
+    // P-TH3-STEP-24 (2026-11-15): THE OCTAVE IS DEMOTED TO THE FALLBACK.
+    // Step = 1.61 x ATR14 at the collision is the only law that beats the old
+    // CD/K family in BOTH validations (judge, data/leg_v5.csv, n=4,184):
+    //   walk-forward hit 14.1% vs 10.3%   (+3.8pp, 95% CI [+2.3,+5.3])
+    //   leave-one-symbol-out 14.8% vs 10.6%
+    // and the fit's own exponent on ATR is 0.997 — the proportionality IS 1:1
+    // (A_atr: ln Step = 0.4764 + 0.9970 ln ATR).
+    // The octave (leg/8) held the chair since STEP-23 on a metric that rewards a
+    // SMALLER step ("T3 touched before the turn": 86% for leg/8). On the metric
+    // that asks what the trader asks — does T3 sit ON the turn — leg/8 is the
+    // WORST of the three: 5.5% (leg/8) vs 11.1% (ATR) vs 11.5% (leg/rho^1.3),
+    // on the 2,801 collision rows.
+    // MEASURED on the trader's own chart (EURUSD M15, leg 43p, ATR 12.0,
+    // 2026-10-22): leg/8 = 5.4p, ATR = 19.3p, and the move after the collision
+    // turned near 18.5p — the octave was 3.4x short.
+    // The octave stays as the no-ATR fallback (a chart with no closed bars), and
+    // the wave engine behind it, so no chart loses its ladder.
+    // P-TH3-STEP-25 (2026-11-15): READ THE STEP ON THE STRUCTURE'S OWN RULER.
+    // The ATR law was being evaluated on Period() — the CHART — while the box
+    // itself said the pattern owns H1. On EURUSD M15 that gave Step 8.4p against
+    // a 58.8-pip drop whose reversal sat on 19.6 (58.8/3): T3 was blown through
+    // by 34 pips and the turn landed on T7. The owner TF is the scale the
+    // structure is built on (wave energy, floored by the bar-count law), so the
+    // law reads ATR14 THERE. Same single constant, no per-TF table.
+    // P-TH3-STEP-26: law ATR IS GONE from this decision. The step comes from the
+    // owner TF's rung, the leg and the hand-typed Base (see
+    // CalculateMasterStepOneLeg above). Only a chart with no leg and no rung at
+    // all falls through to the wave engine.
+    double impulseLen = MathAbs(pD - pC);
+    double legPips = (impulseLen > 0.0 ? impulseLen / pip0 : 0.0);
+    double basePips = (baseSize > 0.0 ? baseSize / pip0 : 0.0);
+    double stepGear = 0.0;
+    // P-TH3-STEP-30 (2026-11-15) — THE DISCOVERED LAW:  S = 3L/8.
+    // Derived from the trader's two rules, not fitted:
+    //     (I)  3S <= R     the third rung must reach the turn
+    //     (II) S  <= Ret   the turn must pay at least one whole step back
+    //     =>   S <= S* = min(R/3, Ret)
+    // MEASURED on three charts where S* is known (EURUSD H4 2026.09.09,
+    // D1 2026.06.24, D1 2026.04.17): S*/L = 0.571 / 0.400 / 0.385, and the
+    // population median over 4,184 legs is S*/leg = 0.39. Three sources, one
+    // number -> the nearest harmonic fraction below it is 3/8.
+    //     S = 0.375 L      =>  T3 = 1.125 L , T5 = 1.875 L , T7 = 2.625 L
+    // "the move repeats its own leg, plus one eighth".
+    // It passes BOTH rules on all three charts, and T3 lands within 1.4% of
+    // the actual reversal on the two samples where R/3 binds (1.16573 vs
+    // 1.1680 and 1.13631 vs 1.1350). The base does NOT enter: sample 6 has
+    // B = 0.71 L and S*/L = 0.400, no larger than sample 7's 0.385 at 0.39 L.
+    // P-TH3-STEP-39 (2026-11-16) — THE BASE IS NOT A QUANTIZER EITHER.
+    // The quarter-base grid (STEP-34/36) was tested on all 4,184 legs:
+    //   distance of R/baseSize to the nearest quarter = 0.253 in quarter
+    //   units, against 0.25 for a uniform null (10.0% <0.05 vs 10.6%
+    //   observed). There is NO quarter-grid clustering — the five curated
+    //   charts that matched were selection, not a law. And on the new
+    //   EURUSD D1 chart (L 347, B 103.3) it snapped q0=3.78 down to 3.75,
+    //   putting T3 below the first turn — exactly the failure the trader
+    //   reported. So the grid is REMOVED from the decision path: one law,
+    //   one number. The base stays as a reported diagnostic only.
+    // P-TH3-STEP-40 (2026-11-16) — THE 3/8 IS T3, NOT THE STEP.
+    // The project's OWN tested law (docs/th3-master-formula.md P-TH3-STEP-23)
+    // says: step = L/8, therefore T3 = 3L/8 and T5 = 5L/8. The last 15 turns
+    // installed step = 3L/8, which puts T3 at 9L/8 — THREE TIMES too far.
+    // Measured on all 4,184 legs (collision_test.py), with the trader's own
+    // two rules (3S <= R and Ret >= S):
+    //     step = L/8   -> T3 filled 84.1%, both rules 81.3%, med T3/R 0.28
+    //     step = 3L/8  -> T3 filled 55.4%, both rules 50.7%, med T3/R 0.85
+    // The new EURUSD D1 chart (L=347, B=103.3) is exactly the failure case:
+    // 3L/8 = 130p put T3 at 1.14232 while the first swing turned at ~1.1488;
+    // L/8 = 43.4p puts T3 at 1.1680, inside that first swing.
+    // P-TH3-STEP-41 (2026-11-16) — THE NESTED HALF-UNIT LAW.
+    // The trader's rule: one whole unit + one half unit, a binary division
+    // nested into the three-step ladder. Written in log space with the
+    // halving exponent 1/2, on the TWO units that exist at B:
+    //     L = leg A->B,  P = the parent swing that delivered A.
+    //     S       = (1/2) * sqrt(L * P)
+    //     T3 = 3S = (3/2) * sqrt(L * P)      <-- "one and one half units"
+    // P-TH3-STEP-45 (2026-11-16) — THE NESTED BASE ROOT.
+    // The typed Base is the OUTER unit; the half-unit sqrt(L*P) is halved
+    // INTO it. One power law, no regime branch, three known inputs at B:
+    //     S = (1/3) * sqrt( B * sqrt(L * P) )
+    //     exponents: B = 1/2 , L = 1/4 , P = 1/4
+    // The trader's 1/3, 1/2, 2/3 ... are a CONTINUOUS multiplier curve
+    // q = S/B = (1/3)*sqrt(sqrt(L*P)/B), not a discrete table. Snapping S/B
+    // to {1/3,1/2,2/3} is NOT supported (5.9%/4.7%/3.8% vs chance).
+    // MEASURED on 4,162 legs, fit first 70% / score last 30%
+    // (scripts/law_compare.py, scripts/base_fractal_fit.py):
+    //   fitted exponents b(L)=+0.226 c(P)=+0.181 d(B)=+0.404 — base dominates.
+    //   exponent grid minimum: (1/4,1/4,1/2); held-out judge sd 1.202
+    //   (old 0.5sqrt(LP) was 1.304), hit 13.0% (old 11.4%),
+    //   T3 fill 52.8%, both rules 45.8%. Fitted c=0.2748; 1/3 is the clean
+    //   member of the trader's own ladder (R/3 fit gave 0.3198, within 4%).
+    // NO REGIME BRANCH (P-TH3-STEP-42): L/B and L/P only change the numbers,
+    // never the exponents. Correction and trend are the two ends of one law.
+    double stepHarm = 1.0, baseFit = 0.0;
+    int baseBoxes = 0;
+    double uniStep = 0.0;
+    double priorPips = 0.0;
+    if(tC > 0.0 && pC > 0.0)
+        priorPips = TH3ParentUnitAtB(tC, pC, (pD < pC), pip0);
+    if(impulseLen > 0.0 && basePips > 0.0 && priorPips > 0.0)
+        // P-TH3-STEP-45: all three operands are PIPS, uniStep is PRICE —
+        // the ladder divides by pipSize. Missing *pip0 once made step 1,710,301.
+        uniStep = (1.0 / 3.0) * MathSqrt(basePips
+                  * MathSqrt(legPips * priorPips)) * pip0;
+    else if(impulseLen > 0.0 && priorPips > 0.0)
+        uniStep = 0.5 * MathSqrt(legPips * priorPips) * pip0;  // no typed base
+    else if(impulseLen > 0.0)
+        uniStep = impulseLen * 0.125;      // last fallback: octave
+    if(uniStep <= 0.0)
+        uniStep = CalculateMasterStepOneLeg(legPips, basePips, ownerTF, stepGear);
+    if(uniStep <= 0.0)
+    {
+        uniStep = TH3LearnedStep(600, 6.0);
+        if(uniStep > 0.0) stepGear = -1.0;     // -1 = learned, not a gear
+    }
+    if(uniStep <= 0.0)
+        uniStep = TH3WaveMasterStep(AB_Distance, BC_Distance, CD_Distance,
+                                    cdBars, baseSize,
+                                    waveEnergy, waveScale);
+    double wavePat = (waveScale > 0.0
+                      ? TH3WaveKineticStep(AB_Distance, BC_Distance, CD_Distance) / waveScale
+                      : 0.0);
     if(uniStep > 0) {
         baseUnit = uniStep;
-        seedHow = StringFormat("uni K=%.1f base=%.1f pat=%.1f th=%.1f%s", uniK,
-                               baseSize / pip0,
-                               TH3StepPatternComponent(CD_Distance, uniRatio) / pip0,
-                               seedRung / pip0,
-                               (ownerTF != Period() ? " up" : ""));
+        seedHow = StringFormat("wave E=%.1f K=%.2f sf=%.2f base=%.1f pat=%.1f",
+                               waveEnergy / pip0, uniK, waveScale,
+                               baseSize / pip0, wavePat / pip0);
     } else if(seedRung > 0) {
         baseUnit = seedRung;
         seedHow = (ownerTF != Period()
                    ? StringFormat("TH rung up %s", TH3TfName(ownerTF))
                    : "TH rung");
     }
-    // P-TH3-BAND-01/02 (2026-11-19, ported from MT4) - THE BOX IS THE BAND; THE STEP IS 2 BANDS = S.
-    // The level ladder law: the status S: is stepSizes[0] = TH, and a 100% band is
-    // P = S/2. The B box draws exactly that band, so its height IS P and the TH3
-    // step is S = 2P = 2 x the box: baseUnit = 2P. 0 = OFF keeps the wave law.
+    // P-TH3-BAND-01 (2026-11-19) — THE BOX IS THE BAND; THE STEP IS 2 BANDS = S.
+    // The level ladder's own law (contract.md:1039-1042, ZoneBand_Owner:206-212,
+    // LevelPipe_A:629-631, EventHandlers_Calc:210, Util_A:606): the status label's
+    // "S:" is stepSizes[0] = structureValue = TH, and a 100% band is P = S/2.
+    // The B box draws exactly that band (TH3Tool_Band:109,114), so its height IS
+    // P and the TH3 step the user wants is S = 2P = 2 x the box: baseUnit = 2P.
+    // MEASURED 2026-11-19 GBPUSD,M5: level step S=5.5p, TH3 step was 3.6p;
+    // with the box = band P, baseUnit = 2 x box gives the 5.5p level step.
+    // 0 = OFF keeps the wave/rung law above.
     if(baseSize > 0.0) {
         baseUnit = 2.0 * baseSize;
         seedHow = StringFormat("B box = band P %.1fp -> step S=2P %.1fp",
@@ -1322,6 +1955,9 @@ void DrawABCDPattern(string mainObjName, datetime tA, double pA, datetime tB, do
     }
     bool atrBasis = (baseUnit > 0);
     if(!atrBasis) baseUnit = (CD_Distance > 0 ? CD_Distance : AB_Distance) * (frequency / 100.0);
+    // P-TH3-STEP-31: what the MARKET did at the third rung, in pips and in
+    // steps. 0 = T3 was never touched (the step is too big for this move).
+    double t3React = TH3ReactionAtRung(tD, pD, dirDown, baseUnit, 3);
 
     // P-TH3-PB-MAN (2026-09-21) — PATH 1 IS HAND-TYPED, NOT DRAWN.
     // The user types the base's height in the TH3 TOOL card, in pips
@@ -1365,8 +2001,12 @@ void DrawABCDPattern(string mainObjName, datetime tA, double pA, datetime tB, do
     // is still measured, printed and logged (TH3LOG proof/deep) so the chart
     // says whether the market confirmed the equation's answer.
     TH3HitProof hitProof;
+    // P-TH3-LEG-01d: the measure itself stays UNCONDITIONAL (the out-param is
+    // what keeps hitProof defined for the reads below); `dragLite` only tells
+    // it to answer from the memo or refuse - the bar walk waits for release.
     bool hitOK = TH3HitPivotMeasure(tD, pD, dirDown, baseUnit,
-                                    hitProof, (closedOK ? closedStep : 0.0));
+                                    hitProof, (closedOK ? closedStep : 0.0),
+                                    dragLite);
     // P-TH3-STEP-04e: when no reaction has voted, the label says how far the
     // reaction DID reach, against the floor — the difference between "nothing
     // reacted" and "the walk never ran" was invisible before this number.
@@ -1429,7 +2069,7 @@ void DrawABCDPattern(string mainObjName, datetime tA, double pA, datetime tB, do
                                                 hitProof.rungErr * 100.0, hitProof.touches) : ""),
               ", grid: ", owner);
     }
-    else {
+    else if(!dragLite) {
         // P-TH3-STEP-04e: the rejection is logged with its own number, so the
         // chart's own log says whether the ladder is on its seed because the
         // market has not reacted or because the walk was never reached.
@@ -1447,6 +2087,10 @@ void DrawABCDPattern(string mainObjName, datetime tA, double pA, datetime tB, do
     // Experts log in one parseable shape (tools/th3_log_collect.py reads it
     // back into CSV: q distribution, lock rate, step-vs-closed bias). Ring of
     // 8 verdict keys: drags and ticks re-derive the same answer for free.
+    // P-TH3-LEG-01d: a drag-lite pass writes NO verdict - an intermediate
+    // anchor under the hand is not a market answer; the release pass logs
+    // the committed one.
+    if(!dragLite)
     {
         string logQ = (retHow == "" ? "off" : StringSubstr(retHow, 4));
         string logKey = StringFormat("%s|%.1f|%.1f|%.1f|%s|%d|%.1f|%d",
@@ -3077,7 +3721,10 @@ void TH3HitPivotForward()
 
     double rung = TH3PatternStepRung();   // P-TH3-STEP-08: the pattern TF's own TH
     if(rung <= 0) return;
-    bool dirDown = (pat.D.price > pat.C.price);
+    // P-TH3-LEG-03: direction over TIME, not click order — a raw pD>pC read
+    // projected the ladder WITH the move (not the fade) the moment a point sat
+    // earlier in time than its partner.
+    bool dirDown = TH3ImpulseUp(pat.C.time, pat.C.price, pat.D.time, pat.D.price);
     TH3HitProof hp;
     // P-TH3-STEP-09: same closed seed the draw path votes against, so the
     // forward re-measure cannot adopt what the draw would refuse.

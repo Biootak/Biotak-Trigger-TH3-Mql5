@@ -32,6 +32,14 @@
 // The single drawing-session instance (replaces the 12 old globals)
 TH3DrawingSession g_th3Session;
 
+// P-TH3-STEP-22 (2026-11-15): the LEG mode draws TWO points (start -> end),
+// the ABCD mode four (A,B,C,D). ONE owner: the session's own point budget,
+// asked by the click path, the undo path and the preview.
+int TH3SessionPointsNeeded()
+{
+    return (inpTH3DrawingMode == TH3_MODE_LEG) ? 2 : TH3_SESSION_POINTS;
+}
+
 // P-TH3-PERF-03 (2026-09-19) — THE HOVER CHANGE-GUARD. It lives at FILE scope
 // (not inside TH3PreviewUpdateHover) so a session transition can RESET it: a
 // new session, a cancel or an undo must be able to re-project the very
@@ -193,7 +201,7 @@ bool TH3SessionAddPoint(const datetime t, const double p)
     // Render the just-placed point + connecting line (preview)
     TH3PreviewDrawPoint(g_th3Session.pointCount, t, p);
 
-    if(g_th3Session.pointCount >= TH3_SESSION_POINTS) {
+    if(g_th3Session.pointCount >= TH3SessionPointsNeeded()) {
         g_th3Session.state = TH3_SESSION_COMPLETE;
         // P-TH3-PERF-07: not ours to clear here either — see TH3SessionStart.
         return true;
@@ -216,7 +224,7 @@ void TH3SessionSetHover(const datetime t, const double p)
 //+------------------------------------------------------------------+
 bool TH3SessionGetPoint(const int index, datetime &t, double &p)
 {
-    if(index < 0 || index >= TH3_SESSION_POINTS) return false;
+    if(index < 0 || index >= TH3SessionPointsNeeded()) return false;
     t = g_th3Session.points[index].time;
     p = g_th3Session.points[index].price;
     return (t > 0 && p > 0);
@@ -357,7 +365,7 @@ void TH3PreviewClear()
 void TH3PreviewUpdateHover(const datetime t, const double p)
 {
     if(g_th3Session.state != TH3_SESSION_PLACING) return;
-    if(g_th3Session.pointCount <= 0 || g_th3Session.pointCount >= 4) return;
+    if(g_th3Session.pointCount <= 0 || g_th3Session.pointCount >= TH3SessionPointsNeeded()) return;
 
     int nextCount = g_th3Session.pointCount + 1; // 2..4 -> placing B, C, D
 

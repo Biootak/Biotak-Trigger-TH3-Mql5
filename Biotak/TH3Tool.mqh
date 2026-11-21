@@ -1894,8 +1894,8 @@ static bool s_legLastLeft = false;   // edge-detect left button
 // AND black charts; like LEG_INK before them they deliberately do NOT pass
 // TH3InkForChart (the icons are baked; a theme-flipped line under fixed icons
 // would lie).
-#define LEG_BULL_INK   C'31,95,255'    // an up leg: early price below late price
-#define LEG_BEAR_INK   C'224,64,64'    // a down leg
+// P-TH3-STEP-23: the two inks now live in TH3Types.mqh (one owner, both readers -
+// the TH3 renderer paints a LEG family's ends with them too).
 #define LEG_HANDLE_UP_RES      "::Files\\Icons\\leg_handle_up.bmp"
 #define LEG_HANDLE_UP_MID_RES  "::Files\\Icons\\leg_handle_up_mid.bmp"
 #define LEG_HANDLE_DN_RES      "::Files\\Icons\\leg_handle_dn.bmp"
