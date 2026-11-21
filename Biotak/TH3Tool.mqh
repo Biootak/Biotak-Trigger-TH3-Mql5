@@ -1769,6 +1769,10 @@ void TH3RegisterPattern(const string name, datetime tA, double pA,
         // P-TH3-PB-OFF: nothing to preserve — the drawn base is retired and a
         // rebuild must never resurrect one (Path 1 is hand-typed).
         TH3PatternStoreAdd(model);
+        // P-TH3-LEG-01c: a LEG (A=B=C collapse, P-TH3-STEP-23) joins the
+        // measure's registry so its drag/ride/selection ride the tested path.
+        if(tA == tB && tB == tC && pA == pB && pB == pC)
+            LegMeasureRegisterForeign(name);
     }
 }
 
@@ -1991,6 +1995,13 @@ color  g_legAccent[LEG_INFO_MAX];
 // measurement whose plate is down costs the follower one bool test and nothing else.
 bool   g_legPlateUp[LEG_INFO_MAX];
 uint   g_legShownUntil[LEG_INFO_MAX];
+// P-LM-26b / P-TH3-LEG-01c: the visit's pause state and the FOREIGN flag travel
+// with each registry entry — a paused visit keeps its remainder across the
+// oldest-first shift, and a TH3 leg registered here is a foreign entry (no
+// readout text, no plate: its caption, ladder and store stay TH3's own).
+bool   g_legPaused[LEG_INFO_MAX];
+uint   g_legRemainMs[LEG_INFO_MAX];
+bool   g_legForeign[LEG_INFO_MAX];
 int    g_legCount = 0;
 
 // The registry is keyed by the measurement's base name and walked far more often than
@@ -2000,6 +2011,49 @@ int LegMeasureIndex(const string base)
     for(int i = 0; i < g_legCount; i++)
         if(g_legBase[i] == base) return i;
     return -1;
+}
+
+// P-TH3-LEG-01c — THE FOREIGN ENTRY. A TH3 leg rides this registry so the
+// measure's tested gesture (hit-test, drag, abort, ride, selection face) owns
+// it instead of a second hand-written one. FOREIGN means: empty readout text,
+// plate permanently down, no CalcAnchor — its caption, ladder and store stay
+// TH3's own (TH3LegSyncFromLine, TH3LegForeign.mqh). Idempotent: TH3RegisterPattern
+// calls this on every pattern write, so a leg evicted by the LEG_INFO_MAX cap
+// re-enters on its next redraw.
+void LegMeasureRegisterForeign(const string base)
+{
+    if(base == "" || LegMeasureIndex(base) >= 0) return;
+    if(g_legCount >= LEG_INFO_MAX)
+    {
+        for(int j = 1; j < LEG_INFO_MAX; j++)
+        {
+            g_legBase[j - 1] = g_legBase[j];
+            for(int k = 0; k < LEG_INFO_LINES; k++) g_legTxt[j - 1][k] = g_legTxt[j][k];
+            g_legAccent[j - 1]  = g_legAccent[j];
+            g_legPlateUp[j - 1] = g_legPlateUp[j];
+            g_legShownUntil[j - 1] = g_legShownUntil[j];
+            g_legPaused[j - 1] = g_legPaused[j];
+            g_legRemainMs[j - 1] = g_legRemainMs[j];
+            g_legForeign[j - 1] = g_legForeign[j];
+        }
+        g_legCount = LEG_INFO_MAX - 1;
+    }
+    g_legBase[g_legCount]     = base;
+    for(int k = 0; k < LEG_INFO_LINES; k++) g_legTxt[g_legCount][k] = "";
+    g_legAccent[g_legCount]   = clrNONE;
+    g_legPlateUp[g_legCount]  = false;   // NEVER a plate: the caption is TH3's own
+    g_legShownUntil[g_legCount] = 0;
+    g_legPaused[g_legCount]   = false;
+    g_legRemainMs[g_legCount] = 0;
+    g_legForeign[g_legCount]  = true;
+    g_legCount++;
+}
+
+// The one question every foreign-aware branch asks.
+bool LegMeasureForeign(const string base)
+{
+    int i = LegMeasureIndex(base);
+    return (i >= 0 && g_legForeign[i]);
 }
 
 // ── change-guarded writers (P-PERF-02) ─────────────────────────────
@@ -2577,7 +2631,7 @@ void LegMeasurePlateHide(const int idx)
 void LegMeasurePlateShow(const string base)
 {
     int idx = LegMeasureIndex(base);
-    if(idx < 0) return;                   // never measured: nothing to show
+    if(idx < 0 || g_legForeign[idx]) return;   // P-TH3-LEG-01c: never measured / foreign: nothing to show
     g_legShownUntil[idx] = GetTickCount() + LEG_INFO_SHOW_MS;   // a DEADLINE, asked via the owner
     g_legPlateUp[idx] = true;
     if(LegMeasureBoxFromLine(base, true))
@@ -2610,6 +2664,7 @@ void LegMeasureTrack(const string base, string &txt[], const color accent)
     int i = LegMeasureIndex(base);
     if(i >= 0)
     {
+        if(g_legForeign[i]) return;   // P-TH3-LEG-01c: a foreign leg carries no measure text
         for(int k = 0; k < LEG_INFO_LINES; k++) g_legTxt[i][k] = txt[k];
         g_legAccent[i] = accent;
         return;
@@ -2621,6 +2676,9 @@ void LegMeasureTrack(const string base, string &txt[], const color accent)
             g_legAccent[j - 1]  = g_legAccent[j];
             g_legPlateUp[j - 1] = g_legPlateUp[j];
             g_legShownUntil[j - 1] = g_legShownUntil[j];
+            g_legPaused[j - 1] = g_legPaused[j];        // P-LM-26b: the pause travels too
+            g_legRemainMs[j - 1] = g_legRemainMs[j];
+            g_legForeign[j - 1] = g_legForeign[j];      // P-TH3-LEG-01c: so does the foreign flag
         }
         g_legCount = LEG_INFO_MAX - 1;
     }
@@ -2631,6 +2689,9 @@ void LegMeasureTrack(const string base, string &txt[], const color accent)
     // start here — the same deadline the click re-arms, so there is only one.
     g_legPlateUp[g_legCount]     = true;
     g_legShownUntil[g_legCount]  = GetTickCount() + LEG_INFO_SHOW_MS;
+    g_legPaused[g_legCount]      = false;   // P-LM-26b: a fresh plate runs its clock
+    g_legRemainMs[g_legCount]    = 0;
+    g_legForeign[g_legCount]     = false;   // P-TH3-LEG-01c: a tracked leg is the measure's own
     g_legCount++;
 }
 
@@ -2643,6 +2704,9 @@ void LegMeasureForget(const int idx)
         g_legAccent[i - 1]  = g_legAccent[i];
         g_legPlateUp[i - 1] = g_legPlateUp[i];   // P-LM-09: the visit travels with its entry
         g_legShownUntil[i - 1] = g_legShownUntil[i];
+        g_legPaused[i - 1] = g_legPaused[i];
+        g_legRemainMs[i - 1] = g_legRemainMs[i];
+        g_legForeign[i - 1] = g_legForeign[i];
     }
     g_legCount--;
 }
@@ -2682,7 +2746,13 @@ void LegMeasureFollowAll()
         // zoom would skew a ring built for the previous scale. (P-LM-10's dot
         // write and P-LM-05's head reshaping retired with the dot and the head
         // themselves — P-LM-12.)
-        LegMeasureHandles(base, t1, p1, t2, p2, g_legAccent[i]);
+        // P-TH3-LEG-01c: a foreign leg's accent IS its line's ink — the drag
+        // can flip the direction mid-gesture, and g_legAccent would repaint
+        // the rings in the colour the leg no longer wears.
+        color hInk = g_legForeign[i]
+                   ? (color)ObjectGetInteger(0, ln, OBJPROP_COLOR)
+                   : g_legAccent[i];
+        LegMeasureHandles(base, t1, p1, t2, p2, hInk);
 
         // P-LM-09: a plate that has finished its visit stays down. The follower exists
         // to keep what is ON SCREEN on the leg, so `create` is false here — a leg whose
@@ -2975,9 +3045,12 @@ void LegMeasureDragApply(const datetime curT, const double curP)
     // re-decide their colour on the same anchors they are re-anchored from. A leg
     // dragged PAST horizontal — the tip crossing under its own start — swaps its
     // colour live, which is the honest reading of the geometry it now has.
-    color dragInk = ((nt2 >= nt1 ? np2 : np1) >= (nt2 >= nt1 ? np1 : np2))
-                    ? LEG_BULL_INK : LEG_BEAR_INK;
+    color dragInk = LegInkFor(nt1, np1, nt2, np2);   // P-TH3-LEG-02: the shared time-ordered rule
     LegMeasureInk(base, nt1, np1, nt2, np2, dragInk, false);
+    // P-TH3-LEG-01e: THE HOLD OWNS NOTHING BUT THE INK — the dependents were
+    // swept on the first move and come back in ONE pass at release; deriving
+    // them per mouse event is the delete+update the report named.
+    if(LegMeasureForeign(base)) return;
 
     // the readout rides the drag LIVE — the numbers move with the hand. The ATR
     // composite is TTL-cached per TF (P-LM-19: the same owner the labels read, so
@@ -3037,16 +3110,21 @@ void LegMeasureDragAbort()
     s_legDragBase = "";
     s_legReadMs = 0;
     ChartViewLockRelease();           // P-UI-90: exactly one release per acquire
+    if(LegMeasureForeign(base)) TH3LegViewUnlock();   // P-TH3-LEG-01g: every exit gives the view back
     if(ObjectFind(0, base + "_Line") >= 0)
     {
         // P-LM-19: the restored leg keeps its OWN direction ink — the snapshot was
         // of a coloured leg, and putting it back violet would repaint a cancelled
         // drag in a colour that leg never had.
-        color abInk = ((s_legSnapT2 >= s_legSnapT1 ? s_legSnapP2 : s_legSnapP1) >=
-                       (s_legSnapT2 >= s_legSnapT1 ? s_legSnapP1 : s_legSnapP2))
-                      ? LEG_BULL_INK : LEG_BEAR_INK;
+        color abInk = LegInkFor(s_legSnapT1, s_legSnapP1, s_legSnapT2, s_legSnapP2);   // P-TH3-LEG-02
         LegMeasureInk(base, s_legSnapT1, s_legSnapP1, s_legSnapT2, s_legSnapP2,
                       abInk, false);
+        // P-TH3-LEG-01e: the TH3 store follows the RESTORED anchors, not the
+        // aborted ones — and the swept dependents come back in that one pass.
+        // P-TH3-LEG-01f: only when the gesture actually moved (or swept) — a
+        // right-click before the first move changed nothing and pays nothing.
+        if(!LegMeasureForeign(base) || s_legDragMoved || TH3LegSweepOwns(base))
+            TH3LegDragFinish(base);
         int idx = LegMeasureIndex(base);
         if(idx >= 0 && g_legPlateUp[idx])
             LegMeasureBoxFromAnchors(base, s_legSnapT1, s_legSnapP1,
@@ -3074,6 +3152,7 @@ void LegMeasureDragEnd()
     s_legDragBase = "";
     s_legReadMs = 0;
     ChartViewLockRelease();           // P-UI-90: exactly one release per acquire
+    if(LegMeasureForeign(base)) TH3LegViewUnlock();   // P-TH3-LEG-01g: the view is given back on EVERY exit
     // P-LM-21 / P-MT5-LEGSEL: the drag owned the line's draggable flag for its
     // duration; the release gives it back WITH the face the press found, or
     // P-LM-17's right-click menu and Delete go deaf on every leg the user ever
@@ -3085,11 +3164,26 @@ void LegMeasureDragEnd()
 
     if(!s_legDragMoved)
     {
+        // P-TH3-LEG-01f: a still carry press swept NOTHING (the sweep waits
+        // for the first real move) — there are no dependents to put back, so
+        // the click selects the leg for free. A foreign leg's "plate" is its
+        // own TH3 caption — LegMeasurePlateShow refuses it by flag.
+        if(LegMeasureForeign(base))
+        {
+            if(TH3LegSweepOwns(base)) TH3LegDragFinish(base);
+            return;
+        }
         // a still click re-arms the readout (and MT4 has SELECTED the line —
         // its own gestures answer from here: P-LM-17)
         LegMeasurePlateShow(base);
         return;
     }
+
+    // P-TH3-LEG-01e: a TH3 leg's readout is its own caption — the measure's
+    // readout/track/plate/CalcAnchor tail does not apply. The hold wrote nothing
+    // but the ink, so the COMMITTED anchors get their ONE full pass here: what
+    // the hand let go of is what gets rebuilt, proven and logged.
+    if(LegMeasureForeign(base)) { TH3LegDragFinish(base); return; }
 
     datetime t1 = (datetime)ObjectGetInteger(0, ln, OBJPROP_TIME, 0);
     double   p1 = ObjectGetDouble(0, ln, OBJPROP_PRICE, 0);
@@ -3196,6 +3290,10 @@ bool LegMeasureEditMouse(const int mx, const int my, const string buttons)
         if(rightDown) { LegMeasureDragAbort(); return true; }
         if(!leftDown) { LegMeasureDragEnd();   return true; }   // release = final
         ChartViewLockAssert();         // P-BK-14: re-assert every step (P-UI-90)
+        // P-TH3-LEG-01g: and the foreign leg's OWN hold rides the same event —
+        // MOUSE_SCROLL/AUTOSCROLL re-forced on drift, so a third writer that
+        // dropped the shared counter cannot leave the chart pannable mid-drag.
+        if(LegMeasureForeign(s_legDragBase)) TH3LegViewHold();
         // P-LM-21: from the FIRST held move on, the terminal's native drag has no
         // claim on this line. The terminal armed it at the press (the line is
         // SELECTABLE, P-LM-17) and moves the trendline on its own paint schedule,
@@ -3212,7 +3310,16 @@ bool LegMeasureEditMouse(const int mx, const int my, const string buttons)
         {
             if(!s_legDragMoved &&
                (MathAbs(mx - s_legPressX) > 2 || MathAbs(my - s_legPressY) > 2))
+            {
                 s_legDragMoved = true;   // pixels, not ticks: a still hand is a click
+                // P-TH3-LEG-01f: the hold owns nothing but the ink — the
+                // pattern's dependents leave HERE, on the first real move, in
+                // ONE sweep; the release's one full pass brings them back at
+                // the committed anchors. A press that never moved past the
+                // threshold swept nothing and finishes nothing.
+                if(LegMeasureForeign(s_legDragBase) && !TH3LegSweepOwns(s_legDragBase))
+                    TH3LegDragBegin(s_legDragBase);
+            }
             if(s_legDragMoved) LegMeasureDragApply(curT, curP);
         }
         return true;
@@ -3222,6 +3329,10 @@ bool LegMeasureEditMouse(const int mx, const int my, const string buttons)
     // while any other modal gesture holds the chart (P-UI-90)
     if(g_legSess.active)    return false;
     if(ChartViewLockHeld()) return false;
+    // P-TH3-LEG-01c: the TH3 tool's own gestures own the press too — a TH3 leg
+    // sits in this registry now, and without this gate a click meant to place
+    // pivot A/B/C/D would be spent taking the leg instead (one hand, one owner).
+    if(TH3SessionActive() || TH3BaseMarkArmed()) return false;
 
 if(pressed)
      {
@@ -3235,7 +3346,11 @@ if(pressed)
          //--- let a stroke of the terminal's own tool walk away with it. The first press
          //--- TAKES the leg (its plate and handles light up, no anchor moves); the second
          //--- carries it. DECIDED, not detected — three measurements closed that road.
-         if(!GestureTakeAllowed(base))
+         // P-TH3-LEG-01f (2026-11-15): a FOREIGN leg carries on the FIRST
+         // press. P-UI-144's take exists so a measurement's plate can light
+         // before the hand moves; a TH3 leg has no plate — its dependents are
+         // swept by the drag itself.
+         if(!LegMeasureForeign(base) && !GestureTakeAllowed(base))
          {
             GestureTakeNote(base);
             // P-MT5-LEGSEL: the take press selects, and it must not become the
@@ -3931,34 +4046,42 @@ void TH3CompletePattern()
 {
     datetime tA, tB, tC, tD;
     double pA, pB, pC, pD;
-    if(!TH3SessionGetPoint(0, tA, pA)) return;
-    if(!TH3SessionGetPoint(1, tB, pB)) return;
-    if(!TH3SessionGetPoint(2, tC, pC)) return;
-    if(!TH3SessionGetPoint(3, tD, pD)) return;
+    // P-TH3-STEP-22 (ported): LEG = one impulse, two clicks — A=B=C collapse on
+    // start, D=end. TH3SessionPointsNeeded() already answers 2 for this mode.
+    if(inpTH3DrawingMode == TH3_MODE_LEG) {
+        if(!TH3SessionGetPoint(0, tA, pA) || !TH3SessionGetPoint(1, tD, pD)) return;
+        // P-TH3-LEG-TIP: the ladder starts at the tip (the later-in-time click),
+        // never at whichever end was clicked second. A=B=C is the move's start.
+        {
+            datetime te, tt; double pe, pt;
+            TH3LegOrderedAnchors(tA, pA, tD, pD, te, pe, tt, pt);
+            tA = te; pA = pe; tD = tt; pD = pt;
+        }
+        tB = tA; pB = pA; tC = tA; pC = pA;
+    } else if(!TH3SessionGetPoint(0, tA, pA) || !TH3SessionGetPoint(1, tB, pB) ||
+              !TH3SessionGetPoint(2, tC, pC) || !TH3SessionGetPoint(3, tD, pD)) return;
 
-    // AUTO-SEARCH: optimal frequency for this pattern (3-wave analysis).
-    // P-TH3-D4: the 3-wave analyzer still names its legs XA/AB/BC, so the
-    // placed AB/BC/CD ride those slots (A->X, B->A, C->B, D->C). No new
-    // math, just the mapping stated once.
-    FrequencySearchResult searchResults[];
-    WaveAnalysis waves;
-    double consolidationFactor;
-    int resultCount = FindOptimalFrequencyForABCD_WithLearningData(
-        tA, pA, tB, pB, tC, pC, tD, pD,
-        searchResults, waves, consolidationFactor, 5.0);
+    // P-TH3-FREQ-OFF (2026-11-14, ported 2026-11-21): the 3-wave auto-search is
+    // DORMANT. The Quantum Gear engine (TH3Pivots) owns the step now; a
+    // searched percentage used to overwrite g_th3FreqOverride AND every stored
+    // pattern's GV on each completion. Kept for dataset history — re-enable
+    // by uncommenting.
+    // FrequencySearchResult searchResults[];
+    // WaveAnalysis waves;
+    // double consolidationFactor;
+    // int resultCount = FindOptimalFrequencyForABCD_WithLearningData(
+    //     tA, pA, tB, pB, tC, pC, tD, pD,
+    //     searchResults, waves, consolidationFactor, 5.0);
+    // if(resultCount > 0) {
+    //     g_th3FreqOverride = searchResults[0].frequency;
+    //     g_th3FreqIndex = searchResults[0].frequencyIndex;
+    //     string chartIdStr = GetCachedChartIdStr();
+    //     GlobalVariableSet("Biotak_TH3Freq_" + chartIdStr, g_th3FreqOverride);
+    //     GlobalVariableSet("Biotak_TH3FreqIdx_" + chartIdStr, g_th3FreqIndex);
+    // }
 
-    if(resultCount > 0) {
-        g_th3FreqOverride = searchResults[0].frequency;
-        g_th3FreqIndex = searchResults[0].frequencyIndex;
-
-        string chartIdStr = GetCachedChartIdStr();
-        string freqGvarName = "Biotak_TH3Freq_" + chartIdStr;
-        string indexGvarName = "Biotak_TH3FreqIdx_" + chartIdStr;
-        GlobalVariableSet(freqGvarName, g_th3FreqOverride);
-        GlobalVariableSet(indexGvarName, g_th3FreqIndex);
-    }
-
-    string patternName = "ABCD_Pattern_" + IntegerToString((long)GetTickCount());
+    // P-TH3-STEP-22: legs keep ABCD_Pattern_ — the sweeps match that prefix.
+    string patternName = TH3_PATTERN_PREFIX + IntegerToString((long)GetTickCount());
     // P-TH3-D4: active FIRST, draw second. DrawABCDPattern gates the mother
     // overlay on mpActive, so drawing before SetActive minted every new
     // pattern with MP:idle on its first (and often only) paint.
@@ -3970,6 +4093,19 @@ void TH3CompletePattern()
     if(TH3PatternBuild(patternName, tA, pA, tB, pB, tC, pC, tD, pD, model)) {
         model.frequency = g_th3FreqOverride;
         TH3PatternStoreAdd(model);
+        // P-TH3-LEG-01c: this path builds the model by hand (the skeleton log
+        // needs it), so the foreign registry seat TH3RegisterPattern would
+        // take is taken here — a fresh LEG is draggable from its first frame.
+        if(TH3CoordsAreLeg(tA, pA, tB, pB, tC, pC))
+        {
+            LegMeasureRegisterForeign(patternName);
+            // P-TH3-LEG-01f (2026-11-15): the same LAST OBJECT contract the leg
+            // ruler has — a committed leg is the newest drawing, so the ATR
+            // read and the readout's anchor move to ITS bar (CalcAnchorRemember
+            // only takes the chart's anchor while the switch is armed; the Last
+            // pair is recorded either way, so arming later adopts this leg).
+            CalcAnchorRemember(LegReadAnchor(tA, tD), patternName);
+        }
         // Log the arrangement, not just the geometry. Without this the drawn
         // pattern's coordinate is computed and then never seen, which is how the
         // axes stayed unmeasurable in the first place.

@@ -8040,36 +8040,13 @@ void OnChartEventHandler(const int id, const long &lparam, const double &dparam,
 #ifndef BUILD_LITE
     if(id == CHARTEVENT_OBJECT_CLICK)
     {
-        if(StringFind(sparam, "ABCD_Pattern_") == 0)
-        {
-            string patternName = "";
-            int suffixPos = -1;
-            if(StringFind(sparam, "_Point_") > 0) suffixPos = StringFind(sparam, "_Point_");
-            else if(StringFind(sparam, "_Label_") > 0) suffixPos = StringFind(sparam, "_Label_");
-            else if(StringFind(sparam, "_Line_") > 0) suffixPos = StringFind(sparam, "_Line_");
-            else if(StringFind(sparam, "_Target_") > 0) suffixPos = StringFind(sparam, "_Target_");
-            else if(StringFind(sparam, "_Zone") > 0) suffixPos = StringFind(sparam, "_Zone");
-            if(suffixPos > 0) {
-                patternName = StringSubstr(sparam, 0, suffixPos);
-            } else {
-                patternName = sparam;
-            }
-            if(patternName != "") {
-                SetActiveABCDPattern(patternName);
-            }
-        }
-        // P-TH3-BANDSEL (2026-09-22): the TH3 tool's OWN objects are not a
-        // deselection. Clicking the base editor band â€” and the click echo that
-        // follows EVERY band drag's button-up â€” fell in here, blanked the
-        // active pattern, masked its ladder and dropped its caption plate, and
-        // the next band re-step redraw kept them dark: the whole ABCD read as
-        // deleted (Â«Ø¨ÛŒØ³ Ù…Ø¨Ù†Ø§ Ú©Ù‡ Ù…ÛŒÚ©Ø´Ù… ... Ø¨Ø§Ø¹Ø« Ø­Ø°Ù abcd Ù…ÛŒØ´Ù‡Â»). The band, its
-        // "1" tag, the P6 pivot triangles and the TH3_MP_ mother overlay are
-        // the pattern's own tooling â€” a click on any of them is a no-op here.
-        else if(StringFind(sparam, "TH3_") != 0)
-        {
-            SetActiveABCDPattern("");
-        }
+        // P-TH3-LEG-CLICK (2026-11-21, ported): the click router is ONE
+        // owner again - TH3OnChartClick (TH3LegForeign.mqh) knows a LEG's
+        // real object names (the _Line and its selectable rings _H1/_H2/
+        // _Mid), and a second click on the ALREADY-active pattern is the
+        // ask for its timed caption. This block was an older inline copy
+        // that reduced such clicks to a base that did not exist.
+        TH3OnChartClick(sparam);
     }
 #endif
 }

@@ -133,6 +133,10 @@
 #include "Biotak\FrequencyOptimizer.mqh"
 // TH3TOOL-ON (2026-09-19): restored from TH3TOOL-OFF — the TH3 tool is LIVE again.
 #include "Biotak\TH3Tool.mqh"
+// P-TH3-LEG-01c (2026-11-21): the foreign-leg half of the measure's registry.
+// AFTER TH3Tool.mqh because it reads the measure's own writers (LegMeasureInk,
+// LegMeasureHitTest, s_legDragMode) and the TH3 store/renderer they write into.
+#include "Biotak\TH3LegForeign.mqh"
 #endif
 
 //                                                                    
