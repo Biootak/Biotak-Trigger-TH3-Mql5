@@ -354,6 +354,15 @@ int FeaturePanel(const int feat)
    if(feat == CIR_STEP_OVERRIDE) return 9;    // Step Mode override card
    // FACTORBTN-OFF: if(feat == CIR_FACTOR_OVERRIDE) return 10; // Factor override card
    if(feat == CIR_BASEKNOT)      return 12;   // Base Box style card (a press still arms drawing)
+   // P-BASEMARK-01 (ported 2026-11-21): THE BASE MARK'S CARD. MT4's twin carried
+   // this line from the first day of the seat (BiotakMenu_A.mqh: "Without this
+   // line the cell's long-press would open card 21") and the MT5 port dropped it,
+   // so the identity fallback below answered `return feat` = 21 — a card number
+   // that does not exist (the space is 0..17). MEASURED, the user's own report:
+   // «این ابزار درست کار نمیکنه» on the Step (B) seat — a HOLD on it opened
+   // nothing at all, and the seat's tooltip chip read "Step (B) - " with the
+   // state fragment empty (CircTooltipStatus had no BASEMARK branch either).
+   if(feat == CIR_BASEMARK)      return 5;    // TH3 Tool card — BASE PIPS is row 8 there
    // P-SESS: CIR_SESSIONS (19) is above the card-number space (0..17), so the
    // identity fallback below cannot answer it — the Sessions card is 15.
    if(feat == CIR_SESSIONS)      return 15;   // Sessions Zones card (P-SESS)
@@ -1502,6 +1511,17 @@ string CircTooltipStatus(const int i)
       int n = BaseKnotCount();
       return (n > 0 ? IntegerToString(n) + " set" : "Ready");
    }
+    if(i == CIR_BASEMARK)   // P-BASEMARK-01 (ported): what the NEXT press does
+    {
+       // The SAME reader the light uses (`CircFeatureOn`), so the chip and the
+       // lit/unlit skin can never disagree. MT4 twin: BiotakMenu_Tips.mqh.
+#ifndef BUILD_LITE
+       if(TH3BaseMarkArmed()) return "Drawing";
+       return "Ready";
+#else
+       return "Ready";     // Lite ships no base-mark engine
+#endif
+    }
     if(i == CIR_HRAY)   // P-HR-01: the next press arms/cancels, like the measure tool
     {
        if(HRaySessionActive()) return "Drawing";
@@ -1553,7 +1573,7 @@ string CircItemTooltip(const int i)
       // AB=CD session was reachable only from the V key. The status fragment is
       // the item's own state, so the tip says what the NEXT press does instead
       // of what one flag is set to.
-      case CIR_BASEMARK:        return "Step (B) - " + CircTooltipStatus(i);   // P-BASEMARK-01 (ported)
+      case CIR_BASEMARK:        return "Step (B) · " + CircTooltipStatus(i);   // P-BASEMARK-01 (ported)
  case CIR_TH3:             return "TH3 Movement Step · " + CircTooltipStatus(i);   // TH3TOOL-ON (2026-09-19)
       case CIR_HTF:             return "HTF Candles · " + CircTooltipStatus(i);
       case CIR_PIN:             return "Custom Price Pin · " + CircTooltipStatus(i);
