@@ -2475,39 +2475,73 @@ bool LegInfoCoversTip(const int bx, const int by, const int bw, const int bh,
             tipY >= by - LEG_INFO_CLEAR && tipY <= by + bh + LEG_INFO_CLEAR);
 }
 
+// P-LM-26 (2026-11-01, ported 2026-11-21) — THE PLATE MAY NOT COVER THE LEG IT
+// MEASURES. A leg running into the newest bars has its tip at the window's edge,
+// so "past the tip" clamps onto the head; the tip test cannot see a seat that is
+// clear of the tip but lies ON the line. So the walk asks the SEGMENT too: a seat
+// that touches the leg's own two anchors is not a seat, however far it is from
+// the tip. COST: at most len/8 point tests, and only where a placement is
+// already being made (a draw, a click, the follower on CHART_CHANGE).
+bool LegInfoCoversSeg(const int bx, const int by, const int bw, const int bh,
+                      const int x0, const int y0, const int x1, const int y1)
+{
+    int dx = x1 - x0, dy = y1 - y0;
+    int steps = (int)(MathMax(MathAbs(dx), MathAbs(dy)) / 8);
+    if(steps < 1) steps = 1;
+    for(int s = 0; s <= steps; s++)
+    {
+        int px = x0 + (int)MathRound((double)dx * s / steps);
+        int py = y0 + (int)MathRound((double)dy * s / steps);
+        if(px >= bx - LEG_INFO_CLEAR && px <= bx + bw + LEG_INFO_CLEAR &&
+           py >= by - LEG_INFO_CLEAR && py <= by + bh + LEG_INFO_CLEAR) return true;
+    }
+    return false;
+}
+// ONE question, both tests: a seat is clear when it covers neither the head nor the line.
+bool LegInfoSeatClear(const int bx, const int by, const int bw, const int bh,
+                      const int tipX, const int tipY,
+                      const int x0, const int y0, const int x1, const int y1)
+{
+    return (!LegInfoCoversTip(bx, by, bw, bh, tipX, tipY) &&
+            !LegInfoCoversSeg(bx, by, bw, bh, x0, y0, x1, y1));
+}
+
 void LegInfoBoxTop(const int tipX, const int tipY, const int dirX, const int dirY,
                    const int bw, const int bh, int &bx, int &by)
 {
     int cw = (int)ChartGetInteger(0, CHART_WIDTH_IN_PIXELS, 0);
     int ch = (int)ChartGetInteger(0, CHART_HEIGHT_IN_PIXELS, 0);
+    // the leg's own first anchor, from the same pair the slot was given
+    int x0 = tipX - dirX, y0 = tipY - dirY;
 
     LegInfoSlotRect(tipX, tipY, dirX, dirY, bw, bh, cw, bx, by);   // 1. past the tip
     LegInfoClampY(ch, bh, by);
-    if(!LegInfoCoversTip(bx, by, bw, bh, tipX, tipY)) return;
+    if(LegInfoSeatClear(bx, by, bw, bh, tipX, tipY, x0, y0, tipX, tipY)) return;
 
-    int mx = 0, my = 0;
-    LegInfoSlotRect(tipX, tipY, -dirX, -dirY, bw, bh, cw, mx, my); // 2. the far side
-    LegInfoClampY(ch, bh, my);
-    if(!LegInfoCoversTip(mx, my, bw, bh, tipX, tipY)) { bx = mx; by = my; return; }
-
-    // 3./4. the clamped X of the preferred side (inside the window by
-    // construction, so it keeps LEG_INFO_MARGIN) with the block moved above /
-    // below the tip's own row — the same gap, spent on the other axis.
+    // 2./3. the clamped X of the preferred side (inside the window by
+    // construction, so it keeps LEG_INFO_MARGIN) with the block moved ABOVE, then
+    // BELOW the tip's own row. P-LM-26: these come BEFORE the mirror — the mirror
+    // is the one seat that lands back on the leg, so it is the last thing tried.
     int keepX = bx;
     int above = tipY - LEG_INFO_GAP - bh;
-    if(above >= LEG_INFO_MARGIN)
+    if(above >= LEG_INFO_MARGIN &&
+       LegInfoSeatClear(keepX, above, bw, bh, tipX, tipY, x0, y0, tipX, tipY))
     {
-        by = above;
-        if(!LegInfoCoversTip(keepX, by, bw, bh, tipX, tipY)) { bx = keepX; return; }
+        bx = keepX; by = above; return;
     }
     int below = tipY + LEG_INFO_GAP;
-    if(ch <= 0 || below + bh <= ch - LEG_INFO_MARGIN)
+    if((ch <= 0 || below + bh <= ch - LEG_INFO_MARGIN) &&
+       LegInfoSeatClear(keepX, below, bw, bh, tipX, tipY, x0, y0, tipX, tipY))
     {
-        by = below;
-        if(!LegInfoCoversTip(keepX, by, bw, bh, tipX, tipY)) { bx = keepX; return; }
+        bx = keepX; by = below; return;
     }
 
-    // 5. the floor: no placement is clear of the tip — take P-LM-23's own answer.
+    int mx = 0, my = 0;
+    LegInfoSlotRect(tipX, tipY, -dirX, -dirY, bw, bh, cw, mx, my); // 4. the far side
+    LegInfoClampY(ch, bh, my);
+    if(LegInfoSeatClear(mx, my, bw, bh, tipX, tipY, x0, y0, tipX, tipY)) { bx = mx; by = my; return; }
+
+    // 5. the floor: no seat is clear of the leg — P-LM-23's own answer stands (never nothing).
     LegInfoSlotRect(tipX, tipY, dirX, dirY, bw, bh, cw, bx, by);
     LegInfoClampY(ch, bh, by);
 }
@@ -2621,7 +2655,13 @@ bool LegMeasureBoxFromLine(const string base, const bool create)
 void LegMeasurePlateHide(const int idx)
 {
     if(idx < 0 || idx >= g_legCount) return;
+    // P-TH3-LEG-01c: a FOREIGN leg's "plate" is its own TH3 caption — and the
+    // TH3 caption's first rows wear the SAME `_Info`/`_Info2`/`_Info3` names
+    // LegInfoBoxDelete sweeps. Hiding must never reach them.
+    if(g_legForeign[idx]) return;
     g_legPlateUp[idx] = false;
+    g_legPaused[idx]  = false;   // P-LM-26b: the pause dies with the plate it belonged to
+    g_legRemainMs[idx] = 0;
     LegInfoBoxDelete(g_legBase[idx]);
 }
 
@@ -2652,9 +2692,134 @@ void LegMeasureExpireSweep()
     for(int i = 0; i < g_legCount; i++)
     {
         if(!g_legPlateUp[i]) continue;
+        if(g_legPaused[i]) continue;                            // P-LM-26b: the cursor owns the clock
         if(TickDeadlinePending(g_legShownUntil[i])) continue;   // the visit is still running
         LegMeasurePlateHide(i);
     }
+}
+
+// ── P-LM-26 / P-LM-26b (2026-11-01, ported 2026-11-21) — THE SAME CLOCK AS ──
+// ── EVERY OTHER READOUT, AND IT REALLY STOPS ────────────────────────────────
+// The user: «برای همه باکس اطلاعات یک پارچه باشه» … then «موس روش هستش تایمرش
+// متوقف نمیشه بعد که برداشتیم باید تایمرش از همون جا شروع بشه تا تموم بشه».
+//
+// Renewing the deadline on every MOUSE_MOVE is not a pause: the terminal sends
+// a move only while the HAND moves, so the instant the cursor rests on the card
+// the renewals stop and the visit runs out under the user's eyes. A pause is a
+// STATE: on the enter edge the REMAINING time is remembered, the sweep skips a
+// paused plate, and the clock resumes from that remainder on the leave edge.
+//
+// AND THE TERMINAL'S OWN TOOLTIP LANDS ON THE CARD. The rows carry no
+// description, so the terminal falls back to the object NAME and paints it
+// under the cursor — exactly where the card is. CHART_SHOW_OBJECT_DESCR is
+// chart-scoped and is the ONLY switch that suppresses it, so it is turned off
+// for the duration of a read and put back the moment the read ends (the user's
+// own chart property is never left changed).
+static string s_roWit      = "";     // the flushed witness' own last line (P-LOG-3, never Print)
+static bool   s_roDescrOff = false;  // we turned the chart's object descriptions off
+static bool   s_roDescrPrev = true;  // what the chart held before this read took the switch
+string LegInfoDescrKey() { return "Biotak_DescrPrev_" + GetCachedChartIdStr(); }
+void LegInfoDescrOff()
+{
+    if(s_roDescrOff) return;
+    s_roDescrPrev = ((int)ChartGetInteger(0, CHART_SHOW_OBJECT_DESCR) != 0);
+    s_roDescrOff  = true;
+    GlobalVariableSet(LegInfoDescrKey(), s_roDescrPrev ? 1 : 0);
+    ChartSetInteger(0, CHART_SHOW_OBJECT_DESCR, false);
+}
+// The chart property is the USER'S, so it is given back on every door out of a
+// read: the pointer leaving, the plate being clicked away, and the mute/deinit
+// sweep that takes the whole family (LegMeasureHideAll).
+void LegInfoDescrRestore()
+{
+    if(!s_roDescrOff) return;
+    ChartSetInteger(0, CHART_SHOW_OBJECT_DESCR, s_roDescrPrev);
+    GlobalVariableDel(LegInfoDescrKey());
+    s_roDescrOff = false;
+    s_roWit = "";
+}
+// P-DRAW-137: a terminal killed between the off edge and the restore leaves the
+// stamp behind — the next attach reads it and gives the chart back what the
+// user had.
+void LegInfoDescrRecover()
+{
+    string k = LegInfoDescrKey();
+    if(!GlobalVariableCheck(k)) return;
+    bool prev = (GlobalVariableGet(k) != 0);
+    GlobalVariableDel(k);
+    if(!prev) return;                       // it was OFF: its owner chose that, leave it alone
+    if((int)ChartGetInteger(0, CHART_SHOW_OBJECT_DESCR) == 0)
+        ChartSetInteger(0, CHART_SHOW_OBJECT_DESCR, true);
+}
+int  LegInfoHoverAt(const int mx, const int my)
+{
+    if(g_legCount <= 0) { LegInfoDescrRestore(); return 0; }
+    int hits = 0;
+    uint now = GetTickCount();
+    for(int i = 0; i < g_legCount; i++)
+    {
+        if(!g_legPlateUp[i]) continue;
+        string p = g_legBase[i] + "_Box";
+        if(ObjectFind(0, p) < 0) continue;
+        int x = (int)ObjectGetInteger(0, p, OBJPROP_XDISTANCE);
+        int y = (int)ObjectGetInteger(0, p, OBJPROP_YDISTANCE);
+        int w = (int)ObjectGetInteger(0, p, OBJPROP_XSIZE);
+        int h = (int)ObjectGetInteger(0, p, OBJPROP_YSIZE);
+        if(w <= 0 || h <= 0) continue;   // a plate nobody measured is not a target
+        bool inside = (mx >= x && my >= y && mx <= x + w && my <= y + h);
+        if(inside)
+        {
+            hits++;
+            if(!g_legPaused[i])
+            {
+                int rem = (int)(g_legShownUntil[i] - now);
+                if(rem < 0) rem = 0;                        // already spent: enter cannot revive it
+                g_legRemainMs[i] = (uint)rem;
+                g_legPaused[i]   = true;                    // the cursor owns the clock
+                string wit = StringFormat("[P-LM-26] hover=1 idx=%d rect=%d,%d %dx%d cur=%d,%d remain=%d",
+                                          i, x, y, w, h, mx, my, rem);
+                if(wit != s_roWit) { s_roWit = wit; DrawStripDiagEmit(wit); }
+            }
+        }
+        else if(g_legPaused[i])
+        {
+            // the leave edge: resume from what was left, never from a fresh 2 s
+            g_legShownUntil[i] = now + g_legRemainMs[i];
+            g_legPaused[i]     = false;
+            string wit = StringFormat("[P-LM-26] hover=0 idx=%d remain=%u resumedAt=%u",
+                                      i, g_legRemainMs[i], g_legShownUntil[i]);
+            if(wit != s_roWit) { s_roWit = wit; DrawStripDiagEmit(wit); }
+        }
+    }
+    // the tooltip that covers the card goes off while it is being read, and comes back after
+    if(hits > 0 && !s_roDescrOff) LegInfoDescrOff();
+    else if(hits == 0 && s_roDescrOff) LegInfoDescrRestore();
+    return hits;
+}
+bool LegInfoClickAway(const int mx, const int my)
+{
+    if(g_legCount <= 0) return false;
+    bool done = false;
+    for(int i = 0; i < g_legCount; i++)
+    {
+        if(!g_legPlateUp[i]) continue;
+        string p = g_legBase[i] + "_Box";
+        bool on = false;
+        if(ObjectFind(0, p) >= 0)
+        {
+            int x = (int)ObjectGetInteger(0, p, OBJPROP_XDISTANCE);
+            int y = (int)ObjectGetInteger(0, p, OBJPROP_YDISTANCE);
+            int w = (int)ObjectGetInteger(0, p, OBJPROP_XSIZE);
+            int h = (int)ObjectGetInteger(0, p, OBJPROP_YSIZE);
+            on = (w > 0 && h > 0 && mx >= x && my >= y && mx <= x + w && my <= y + h);
+        }
+        if(on) continue;
+        LegMeasurePlateHide(i);   // the PAIR goes now, not at the next 250 ms sweep
+        done = true;
+    }
+    if(done) LegInfoDescrRestore();   // a dead plate owns no chart property
+    if(done) ChartRedraw();
+    return done;
 }
 
 // Remember one measurement's text/ink for the follower. Oldest first out when the
@@ -5286,6 +5451,10 @@ int LegMeasureHideAll()
         LegMeasurePlateHide(i);
         n++;
     }
+    // P-LM-26b: the read also borrowed the chart's object-description switch
+    // (the terminal's own tooltip covers the card); a mute — and the deinit that
+    // calls this — gives it back.
+    LegInfoDescrRestore();
     return n;
 }
 

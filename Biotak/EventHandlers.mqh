@@ -1800,6 +1800,12 @@ int OnInitHandler() {
     string healedTags = DrawTagHealAll();
     if(healedTags != "")   // the witness is the FLUSHED file, never Print (P-LOG-3)
        DrawStripDiagEmit("[P-DRAW-136] attach heal obj=" + healedTags);
+#ifndef BUILD_LITE
+    //--- P-DRAW-137 (ported 2026-11-21): a read that a kill interrupted left the
+    //--- chart's description switch where the product put it. Give it back before
+    //--- the first paint.
+    LegInfoDescrRecover();
+#endif
 
     // Restore hidden state
     string gvar_name = "Biotak_isHidden_" + GetCachedChartIdStr();
@@ -6695,6 +6701,16 @@ void OnChartEventHandler(const int id, const long &lparam, const double &dparam,
     // OBJECT_DRAG print would carry the last mouse move's `leg`/`abcd` and
     // read as work the drag never did.
     s_usKnot = 0; s_usRay = 0; s_usLeg = 0; s_usAbcd = 0; s_usHs = 0; s_usCp = 0;
+#ifndef BUILD_LITE
+    // P-LM-26 / P-TH3-INFO-16 (ported 2026-11-21): the Leg Measure readout keeps
+    // the SAME clock as every other readout — the countdown stands still under
+    // the cursor, and a click that is not on its plate ends the visit in that
+    // gesture (P-BK-145's two halves, one rule). FIRST in the click path, so a
+    // click that lands on the leg itself can re-open the visit in the handlers
+    // below. TH3Tool is Full-only, so the shared router guards the call.
+    if(id == CHARTEVENT_MOUSE_MOVE) { LegInfoHoverAt((int)lparam, (int)dparam); TH3InfoCaptionHoverAt((int)lparam, (int)dparam); }
+    else if(id == CHARTEVENT_CLICK && StringFind(sparam, "r") < 0) LegInfoClickAway((int)lparam, (int)dparam);
+#endif
     // BKCORNER-TOAST: the note's clock stops while the cursor is on it. One int
     // compare per event; the callee returns on one flag when no toast is up.
     if(id == CHARTEVENT_MOUSE_MOVE) BaseKnotCornerToastHover((int)lparam, (int)dparam);

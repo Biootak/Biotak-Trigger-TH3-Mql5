@@ -1218,6 +1218,10 @@ void TH3InfoCaptionHeal()
 {
     if(g_activeABCDPattern == "") return;
     if(IsIndicatorHidden()) return;   // P-UI-93: no caption heal under a hidden indicator
+    // P-TH3-LEG-01e: the caption heal has no business mid-drag. The hold swept
+    // the family (rows masked, plate dropped) and the verify below would read
+    // exactly that as "damaged" and re-grow the plate over the moving line.
+    if(TH3LegDragActive()) return;
     string base = g_activeABCDPattern;
     // P-TH3-DEL4: the user's own delete outranks the heal — a readout that is
     // gone because a hand took it is not "damaged", and healing it here is
@@ -3710,6 +3714,12 @@ void TH3HitPivotForward()
     // comes back on a chart that only moved while hidden.
     if(IsIndicatorHidden()) return;
     if(g_activeABCDPattern == "") return;
+    // P-TH3-LEG-01e: THE HOLD OWNS THE FAMILY. A TH3 leg being dragged has its
+    // dependents SWEPT and its STORE still on the pre-drag anchors, so this
+    // pass would rebuild the whole family at the old spot — the leftovers the
+    // user watched for a few seconds. The release's one full pass is the
+    // owner of everything this probe could draw mid-gesture.
+    if(TH3LegDragActive()) return;
     TH3Pattern pat;
     if(!TH3PatternStoreGet(g_activeABCDPattern, pat)) return;
     if(pat.D.time <= 0 || pat.D.price <= 0) return;
@@ -3718,6 +3728,19 @@ void TH3HitPivotForward()
     static string s_lastPat = "";
     static double s_lastStep = 0;
     static datetime s_lastTip = 0;
+
+    // throttle: once per new chart bar, or every 5 s at most (same as TH3PivotMarkersUpdate).
+    // Before this, the measure ran on every tick; the memo in TH3HitPivotMeasure
+    // made a still chart a hit, but the call itself (pattern fetch, rung, closed-step
+    // from legs) was still paid per tick whenever a pattern was active.
+    static datetime s_fwdLastBar = 0;
+    static uint     s_fwdLastMs  = 0;
+    static int      s_fwdLastTF  = -1;
+    datetime fwdBarTime = iTime(NULL, 0, 0);
+    uint fwdNowMs = GetTickCount();
+    if(fwdBarTime == s_fwdLastBar && s_fwdLastBar != 0 && s_fwdLastTF == (int)Period() &&
+       (fwdNowMs - s_fwdLastMs) < 5000 && s_fwdLastMs != 0) return;
+    s_fwdLastBar = fwdBarTime; s_fwdLastMs = fwdNowMs; s_fwdLastTF = (int)Period();
 
     double rung = TH3PatternStepRung();   // P-TH3-STEP-08: the pattern TF's own TH
     if(rung <= 0) return;
