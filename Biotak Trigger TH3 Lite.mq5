@@ -134,7 +134,6 @@
 // TH3TOOL-ON (2026-09-19): restored from TH3TOOL-OFF (Lite keeps its
 // #ifndef BUILD_LITE guard, so this line compiles out here).
 #include "Biotak\TH3Tool.mqh"
-#include "Biotak\TH3LegForeign.mqh"   // P-TH3-LEG-01c: foreign-leg half (Full only)
 #endif
 
 //                                                                    
