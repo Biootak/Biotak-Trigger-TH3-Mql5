@@ -3292,7 +3292,15 @@ void RedrawAllObjects(bool force_redraw=false)
     // second drag: deferring its frames is what reads as "the other levels do
     // not move with my hand" (Â«Ù…Ø«Ù„ Ø®Ø· Ú©Ø§Ø³ØªÙˆÙ… Ù¾Ø±Ø§ÛŒØ³ ... Ø¨Ù‚ÛŒÙ‡ Ø³Ø·ÙˆØ­ Ù‡Ù… Ø¬Ø§Ø¨Ø¬Ø§ Ø¨Ø´Ù† Ø¯Ø±
     // Ù„Ø­Ø¸Ù‡Â»).
-    if(force_redraw && g_inChartEvent && !g_customPriceLineDragging && !g_s1DragLive)
+    // P-ZB-02 (2026-11-16, MT4 EventHandlers_Calc.mqh): the BAND-EDGE drag is the
+    // third hand-set gesture and needs the same exemption. Without this term a
+    // forced frame during a band drag was deferred to the 250 ms pump, so the
+    // band only stepped after the hand stopped ("the drag does nothing, it must
+    // be instant and real-time"). MT4 has had this line since 2026-11-16; the
+    // MT5 monolith drifted when the split files were merged. Restoring parity
+    // here changes no logic outside an active band-edge drag.
+    if(force_redraw && g_inChartEvent && !g_customPriceLineDragging && !g_s1DragLive
+       && !g_zoneBandDragLive)
     {
         ScheduleHeavyFrame("chart-event");
         return;
