@@ -1566,6 +1566,85 @@ int ObjectFindCompat(const long chart_id, const string name)
 }
 
 //+------------------------------------------------------------------+
+//| MT5-ONLY (2026-11-22) — ObjectMove() CANNOT BE AN EXISTENCE TEST. |
+//|                                                                  |
+//| The shared source is built on one MT4 fact: `ObjectMove` on a     |
+//| MISSING object returns FALSE, so the cheapest existence test is   |
+//| the write itself ("move-first, the write IS the existence test",  |
+//| P-TH3-PERF-06). Five writers live on it: the TH3 base band        |
+//| (`TH3BaseEditorShow`), the ABCD candidate point and its rubber    |
+//| band (`TH3PreviewHover`/`TH3PreviewDrawPoint`), and the two       |
+//| ladder/point re-writes beside them.                               |
+//|                                                                  |
+//| MEASURED on this terminal (2026-11-22), the product's own witness  |
+//| first and a one-line OnInit probe second:                          |
+//|     [BMDIAG] attach: show had=false type=-1 ... (band is gone)     |
+//|     [BMDIAG] after find=-1 type=0 color=0 ... (still gone)         |
+//|     [MOVEPROBE] find0=-1 moveMissing=true err=4202                 |
+//| i.e. ObjectMove answered TRUE AND SET `err=4202 (object not found)`|
+//| in the SAME call, so every move-first writer skipped its own create|
+//| branch and its object was never born: the B box and its whole      |
+//| ladder, and the ABCD letters/lines while drawing, silently never   |
+//| appeared - the "nothing is drawn, the tool never works" report.    |
+//|                                                                  |
+//| THE FIX, proved by the same probe (it calls `TH3BaseEditorShow` +   |
+//| `TH3BaseLadderRender` - the exact writers the drag release calls -  |
+//| then counts and sweeps):                                          |
+//|     before: moveMissing=true  -> band=-1 rung=-1 ... total 10      |
+//|     after : moveMissing=false -> band=0 rung1=0 rung9=0 bandZ1=0   |
+//|             cap=0 (18 rungs + 9 bands + the P=/S= caption born)    |
+//|             total 40, and 10 again after the probe swept its own.  |
+//|                                                                  |
+//| THE FIX IS THE NAME ITSELF, NOT FIVE CALL SITES. The MQL4 contract |
+//| is part of the platform, so it is restored at the platform seam:   |
+//| `#define ObjectMove ObjectMoveCompat` below re-points EVERY shared |
+//| call site (121 today) at the MQL4 answer without touching one line |
+//| of the product. That is the same shape as `ObjectFind`/           |
+//| `ObjectName`/`ObjectsTotal` in this file, and it is why a sixth    |
+//| move-first writer can never be forgotten.                          |
+//|                                                                  |
+//| The existence question goes through the memoized ObjectFindCompat  |
+//| (P-PERF-156) - these sites are hot (the ABCD hover runs per        |
+//| mouse-move, DrawABCDPattern moves ~30 anchors per pass), and the   |
+//| memo is dropped by our own create/delete and by the terminal's     |
+//| events, so it cannot answer "missing" for a name that is there.    |
+//| A move costs one memory hit in steady state, and one real find only|
+//| the first time a name is asked about.                             |
+//+------------------------------------------------------------------+
+bool ObjectMoveReal(const long chart_id, const string name, const int point_index,
+                    const datetime time, const double price)
+{
+   return ObjectMove(chart_id, name, point_index, time, price);
+}
+
+#define ObjectMove ObjectMoveCompat
+
+bool ObjectMoveCompat(const long chart_id, const string name, const int point_index,
+                      const datetime time, const double price)
+{
+   if(ObjectFindCompat(chart_id, name) < 0) return false;   // the MQL4 answer
+   return ObjectMoveReal(chart_id, name, point_index, time, price);
+}
+
+// The MQL4 four-argument form: chart 0 is implicit.
+bool ObjectMoveCompat(const string name, const int point_index,
+                      const datetime time, const double price)
+{
+   return ObjectMoveCompat(0, name, point_index, time, price);
+}
+
+// THE SAME LIE SITS ON THE OTHER THREE WRITERS, measured in the same  
+// probe and left UNWRAPPED on purpose:                               
+//     ObjectDelete(missing)                     -> true (MQL4: false)
+//     ObjectSetInteger/Double/String(missing)     -> true (MQL4: false)
+// No product path asks those three "does it exist?" - every reader    
+// that needs the answer calls ObjectFind first - and the few that do   
+// read it use it as a COUNTER (`deleted++`, `applied++`) or a log line.
+// Wrapping them would put a synchronous find in front of every bulk    
+// delete and every teardown sweep for no product change, so they stay  
+// exactly as MT5 answers and this note is the record of that decision. 
+
+//+------------------------------------------------------------------+
 //| MT5-ONLY PLATFORM FILTER - THE PROGRAMMATIC OBJECT EVENT STORM.   |
 //|                                                                  |
 //| On MT4 an indicator's own ObjectCreate/ObjectDelete/               |
