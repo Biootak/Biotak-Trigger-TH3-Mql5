@@ -3941,6 +3941,22 @@ void RedrawAllObjects(bool force_redraw=false)
                           // level. A drag that changed F must never read as the same
                           // picture (the P-UI-52 trap with a new seat).
                           DoubleToString(StepOverrideFactor(), 6) + "|" +
+                          // P-ZB-11 / P-UI-98 (MT4 EventHandlers_Calc.mqh, 2026-11-17):
+                          // THE BAND SHAPE IS PAINT GEOMETRY. RenderZones reads the
+                          // two offsets and the BELOW factor at paint time, so a
+                          // band-edge drag moved the edges while this signature
+                          // stayed EQUAL and mustRender was false - the resize only
+                          // appeared when another gesture broke the key (the custom
+                          // line's anchor). That is the reported "when I move the
+                          // zones there is a bit of delay". MT4 has carried all
+                          // three terms since 2026-11-17; the MT5 monolith drifted
+                          // when the split files were merged. Quantised like the
+                          // anchor: the painted edge is NormalizeDouble'd to these
+                          // digits. Restoring parity changes no logic outside a
+                          // band-edge drag - it makes that drag real-time.
+                          DoubleToString(StepOverrideFactorBelow(), 6) + "|" +
+                          DoubleToString(ZoneBandUpOffset(), s_cachedDigits) + "|" +
+                          DoubleToString(ZoneBandDownOffset(), s_cachedDigits) + "|" +
                           // P-VIEW-02 (2026-09-29) â€” THE WINDOW IS NOT GEOMETRY, SO A
                           // PAN IS NOT A REBUILD. `vpTop|vpBottom` stood here and they
                           // are the cull window, which re-derives whenever the chart's
