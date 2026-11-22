@@ -276,6 +276,35 @@ try {
     }
 } catch { <# best-effort; never abort the build for a prune failure #> }
 
+# ---- prune the TERMINAL's own journal (P-PERF-191, 2026-11-22) --------------
+# The 60 MB `MQL5\Logs\<yyyyMMdd>.log` files are the terminal's, not ours, and
+# nothing was ever deleting them — one session of `[mvus]`/`[P-ZN-DIAG]`/`[TMRP]`
+# diag lines grows a day to tens of MB, and the folder had reached 60 MB + 65 MB
+# on two consecutive days. They are a rolling journal, not an archive: the last
+# few days are all anyone reads. Kept: the 3 newest, plus anything from today.
+# Best-effort and silent — a locked file (the terminal is writing it right now)
+# is skipped, never an error.
+try {
+    $termLogDirs = @()
+    $termRoot = Join-Path $env:APPDATA 'MetaQuotes\Terminal'
+    if ($TerminalHash) { $termLogDirs += (Join-Path $termRoot "$TerminalHash\MQL5\Logs") }
+    else {
+        Get-ChildItem $termRoot -Directory -ErrorAction SilentlyContinue | ForEach-Object {
+            $termLogDirs += (Join-Path $_.FullName 'MQL5\Logs')
+        }
+    }
+    $today = (Get-Date).ToString('yyyyMMdd')
+    foreach ($d in $termLogDirs) {
+        if (-not (Test-Path $d)) { continue }
+        $journals = @(Get-ChildItem $d -Filter '*.log' -File -ErrorAction SilentlyContinue |
+                      Sort-Object LastWriteTime -Descending)
+        $journals | Select-Object -Skip 3 | ForEach-Object {
+            if ($_.BaseName -eq $today) { return }   # never touch the live day
+            Remove-Item $_.FullName -Force -ErrorAction SilentlyContinue
+        }
+    }
+} catch { <# best-effort; never abort the build for a prune failure #> }
+
 if ($ErrorsOnly) {
     $errs | ForEach-Object { $_ }
 } else {

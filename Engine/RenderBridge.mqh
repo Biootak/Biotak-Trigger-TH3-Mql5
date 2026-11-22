@@ -1111,16 +1111,25 @@ void RBridgePump(const bool hidden,const bool linesVisible,const bool zonesVisib
       if(nowPump - s_pumpMs >= 500)
       {
          s_pumpMs = nowPump;
+         int inkBg = -1, inkZg = -1, inkFg = -1;
+         // THE INK PROBE IS A HUNT INSTRUMENT AND IS OFF IN A SHIPPED BUILD
+         // (P-PERF-190, 2026-11-22). It walked one pixel in 37 of a 1790x801
+         // rasters three times a second - ~232,000 array probes a second over
+         // 5.7 MB of buffers - to answer ONE question («is the canvas blank?»)
+         // that has been answered and shipped. Define BTRS_INK_PROBE to bring
+         // the three numbers back; the rest of the line (masks, staged counts,
+         // presented stamps, the price map, the loader's verdict) costs a
+         // string and no pixel, which is what the next report needs anyway.
+#ifdef BTRS_INK_PROBE
          const int tot = g_engW * g_engH;
-         int inkBg = 0, inkZg = 0, inkFg = 0;
-         // one probe per 37th pixel: dense enough that an empty raster cannot
-         // pass, cheap enough to stay off the frame's own budget
+         inkBg = 0; inkZg = 0; inkFg = 0;
          for(int i = 0; i < tot; i += 37)
          {
             if(g_engBg[i] != 0) inkBg++;
             if(g_engZg[i] != 0) inkZg++;
             if(g_engFg[i] != 0) inkFg++;
          }
+#endif
          const string pw = IntegerToString(g_engReady ? 1 : 0) + "|" +
                            IntegerToString(g_engW) + "x" + IntegerToString(g_engH) +
                            " hid=" + IntegerToString(hidden ? 1 : 0) +

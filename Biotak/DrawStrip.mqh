@@ -3595,11 +3595,89 @@ void BoxExtrasPump()
    bool newBar = (cb != 0 && cb != s_bxBar);
    s_bxBar = cb;
    uint now = GetTickCount();
+   bool bxNewBar = newBar;
+#ifdef __MQL5__
+   // MT5-ONLY (P-PERF-190, 2026-11-22) — THE PASS IS SLICED, NOT SHORTENED.
+   //
+   // MEASURED on this terminal, idle, no user action (`[TMRP]`/`[KITP]`, 10 min):
+   // this function's whole-chart walk was 9 ms of the 24 ms timer body on
+   // average, 22 ms at p90, and its WORST body was 269 ms — a quarter-second
+   // freeze twice a second, on the thread that also delivers the hand's mouse
+   // moves. The MT4 original is the same walk, but every `ObjectsTotal`,
+   // `ObjectName` and `ObjectGetInteger` in it is a LOCAL call there; on MT5
+   // each one is a synchronous queue drain priced by the number of objects on
+   // the chart, so the same 2 s sweep costs an order of magnitude more.
+   //
+   // The fix keeps the sweep EXACTLY as it was (same objects, same order, same
+   // 2 s window) and only stops it from holding the thread: the cursor lives in
+   // s_bxIdx and a slice spends at most BOX_PUMP_SLICE_US before returning. The
+   // pass therefore finishes 2-4 ticks later instead of in one lump, and nothing
+   // downstream can tell the difference - the sweep is idempotent and its own
+   // 2 s gate is stamped at the pass START, exactly where it was.
+   //
+   // Object indices: the walk is already high->low, and every delete this pass
+   // makes is of the object AT the cursor, which leaves every index BELOW it
+   // untouched - so resuming at i-1 next tick is the same object the unsliced
+   // loop would have visited next.
+#define BOX_PUMP_SLICE_US 2000
+   static int      s_bxIdx = -1;      // -1 = no pass in flight
+   static bool     s_bxNewBar = false;
+   // P-PERF-191 (2026-11-22) — THE IDLE CHART PAYS ONE COUNT, NOT A WALK.
+   //
+   // MEASURED on the user's own screen (XAUUSDb M1, `[KITP] stripHold=`): this
+   // pass was 36..183 ms of EVERY 250 ms timer tick while the hand did nothing,
+   // and the same field read 0..1 ms on a 7-object chart (EURUSDb M15). That is
+   // the whole diagnosis: the cost is `ObjectsTotal(0,-1,-1)` walked one
+   // `ObjectName` at a time, and on MT5 each of those is a synchronous kernel
+   // round-trip priced by the object count — the 1200-object gold chart pays it
+   // ~1200 times per pass.
+   //
+   // The pass only has work when the chart's object SET changed (a drawing was
+   // born, deleted or dragged) or a bar opened. So the gate is now that fact and
+   // not the clock: one `ObjectsTotal` per tick answers "did anything appear or
+   // vanish", and a chart that has not changed since the last completed pass
+   // returns after that single read. The 2 s clock survives only as the floor
+   // that re-arms a pass the user's own edits did not announce.
+   static int      s_bxSeenTotal = -1;   // object count at the last completed pass
+   if(s_bxIdx < 0)                    // no pass in flight: is one due?
+   {
+      const int liveTotal = ObjectsTotal(0, -1, -1);
+      const bool setChanged = (liveTotal != s_bxSeenTotal);
+      if(!newBar && !setChanged && now - s_bxMs < 2000) return;
+      s_bxMs = now;                   // the pass owns the window from this tick
+      s_bxNewBar = newBar;
+      s_bxIdx = liveTotal - 1;
+      if(s_bxIdx < 0) { s_bxSeenTotal = liveTotal; return; }
+   }
+   bxNewBar = s_bxNewBar;
+   const uint bxSliceStart = CompatUsNow();
+#else
    if(!newBar && now - s_bxMs < 2000) return;
    s_bxMs = now;
+#endif
    int total = ObjectsTotal(0, -1, -1);
-   for(int i = total - 1; i >= 0; i--)
+#ifdef __MQL5__
+   int bxStart = (total - 1 < s_bxIdx) ? total - 1 : s_bxIdx;
+   // P-PERF-191: a HARD cap beside the clock, because the clock alone did not
+   // hold the bound (measured: 183 ms in one tick with a 2 ms budget). A count
+   // is resolution-proof — the pass can never walk more than this many objects
+   // in one timer beat, whatever the microsecond clock reports.
+#define BOX_PUMP_MAX_OBJ 64
+   int bxFloor = bxStart - BOX_PUMP_MAX_OBJ;
+   if(bxFloor < -1) bxFloor = -1;
+#else
+   int bxStart = total - 1;
+#endif
+   for(int i = bxStart; i > bxFloor; i--)
    {
+#ifdef __MQL5__
+      // the slice's own budget: one cheap timer read per object, and the pass
+      // resumes exactly here on the next tick. P-PERF-191: the compare is
+      // ELAPSED, not absolute — `CompatUsNow()` is a `uint` cast of a `ulong`
+      // microsecond clock and wraps every ~71 minutes, so `now >= end` read
+      // "spent" for a whole window after every wrap.
+      if((uint)(CompatUsNow() - bxSliceStart) >= BOX_PUMP_SLICE_US) { s_bxIdx = i; return; }
+#endif
       string nm = ObjectName(0, i, -1, -1);
       //--- P-DRAW-64: the interior's children are swept HERE — an orphan (its
       //--- master deleted) or one whose fill went off is dropped in this pass, and
@@ -3706,8 +3784,17 @@ void BoxExtrasPump()
       BoxInkWitness(nm);
       if(!mid && ext == BOXEXT_OFF) continue;
       if(mid) BoxMidSync(nm);
-      if(ext != BOXEXT_OFF && newBar) BoxExtendStep(nm);
+      if(ext != BOXEXT_OFF && bxNewBar) BoxExtendStep(nm);
    }
+#ifdef __MQL5__
+   // P-PERF-191: the hard cap stopped the walk, not the pass — resume at the
+   // floor next tick instead of claiming the sweep finished.
+   if(bxFloor >= 0) { s_bxIdx = bxFloor; return; }
+   // the pass completed - stamp the count it walked, so the gate above answers
+   // "unchanged" until the set really moves (P-PERF-191)
+   s_bxSeenTotal = ObjectsTotal(0, -1, -1);
+   s_bxIdx = -1;    // the next one is due 2 s from its start
+#endif
 }
 #endif // DRAW_STRIP_PICK_MQH// DrawStrip_GearA.mqh - DrawStrip split 2026-09-29: exact lines 2381-3364 of DrawStrip.mqh, byte-identical, zero renames.
 #ifndef DRAW_STRIP_GEARA_MQH

@@ -464,13 +464,25 @@ void SaveUISupport()
 // each bitmap, so it must only run when a feature actually flipped.
 void RefreshUIPerTick()
 {
+#ifdef __MQL5__
+   uint _pk0 = CompatUsNow();
+   static uint _pkMaxWarm=0,_pkMaxHtf=0,_pkMaxTip=0,_pkMaxHeal=0,_pkMaxMenu=0,_pkMaxTrade=0,_pkMaxTot=0;
+#define PK_STEP(slot) { uint _pkN = CompatUsNow(); uint _pkD = _pkN - _pkL; _pkL = _pkN; if(_pkD > slot) slot = _pkD; }
+   uint _pkL = _pk0;
+#else
+#define PK_STEP(slot)
+#endif
    // P-PERF-03: drain one ATR-warmup timeframe per pass (attach / TF-switch
    // used to compute all eight inside OnInit and stall the terminal).
    WarmupATRStep();
+   PK_STEP(_pkMaxWarm)
    UpdateHTFFormingCandle();
    HTFEnsureDrawn();   // self-healing full HTF draw after TF switch / missing data (O(1) steady state)
+   PK_STEP(_pkMaxHtf)
    CircTipTick();   // armed hover tooltip (dwell-gated, ungated cheap checks)
    CircHealRingStep();   // P-UI-163: one seat's existence probe per tick (2 ObjectFind, 0 writes while whole)
+   PK_STEP(_pkMaxTip)
+   PK_STEP(_pkMaxHeal)
 
    static uint s_LastMenuSync = 0;
    uint now = GetTickCount();
@@ -495,7 +507,24 @@ void RefreshUIPerTick()
       BaseKnotPipWitness();    // P-BK-116: the line-end column's numbers — silent when they did not move
       BaseKnotHintTick();     // result-hint auto-hide pump
    }
+   PK_STEP(_pkMaxMenu)
    TradePlanLiveTick();   // right-side trade block: 2s-throttled, change-guarded (P-LBL-03)
+   PK_STEP(_pkMaxTrade)
+#ifdef __MQL5__
+   uint _pkTot = CompatUsNow() - _pk0;
+   if(_pkTot > _pkMaxTot) _pkMaxTot = _pkTot;
+   static uint _pkGate = 0; uint _pkNow = GetTickCount();
+   if(_pkTot >= 4000 && (_pkGate == 0 || _pkNow - _pkGate >= 1000))
+   {
+      _pkGate = _pkNow;
+      Print("[PKP] tot=", (int)(_pkTot/1000), "ms warm=", (int)(_pkMaxWarm/1000),
+            " htf=", (int)(_pkMaxHtf/1000), " tip=", (int)(_pkMaxTip/1000),
+            " heal=", (int)(_pkMaxHeal/1000), " menu=", (int)(_pkMaxMenu/1000),
+            " trade=", (int)(_pkMaxTrade/1000), " maxtot=", (int)(_pkMaxTot/1000));
+      _pkMaxWarm=0;_pkMaxHtf=0;_pkMaxTip=0;_pkMaxHeal=0;_pkMaxMenu=0;_pkMaxTrade=0;_pkMaxTot=0;
+   }
+   #undef PK_STEP
+#endif
 }
 
 #endif // BIOTAK_KIT_MQH

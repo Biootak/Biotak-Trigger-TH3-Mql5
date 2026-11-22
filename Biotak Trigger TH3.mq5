@@ -201,6 +201,37 @@ int OnInit()
     // BaseKnotTool's span, ATRCalculations' effective bars), so refreshing here
     // is what makes the first paint match MT4 exactly.
     CompatRefreshChartData();
+    // [BXP] TEMPORARY (2026-11-22): the live box-resize step, measured with no hand.
+    // It calls the SAME two writers the drag stream calls (TH3BaseEditorShow +
+    // TH3BaseLadderRender) twenty times while the height changes, then sweeps.
+    {
+        double pp = GetCachedPipSize(); if(!(pp > 0.0)) pp = Point;
+        datetime tA = iTime(_Symbol, _Period, 20), tB = iTime(_Symbol, _Period, 0);
+        double   cc = iClose(_Symbol, _Period, 0);
+        if(tA > 0 && tB > 0 && cc > 0.0 && pp > 0.0)
+        {
+            s_bxProfBandUs = 0; s_bxProfRungUs = 0; s_bxProfCapUs = 0; s_bxProfN = 0;
+            TH3BaseEditorShow(tA, cc + 10.0 * pp, tB, cc - 10.0 * pp);
+            TH3BaseLadderRender();
+            uint totUs = 0, maxUs = 0;
+            for(int i = 1; i <= 20; i++)
+            {
+                double hh = (10.0 + i) * pp;
+                uint t0 = (uint)GetMicrosecondCount();
+                TH3BaseEditorShow(tA, cc + 0.5 * hh, tB, cc - 0.5 * hh);
+                TH3BaseLadderRender();
+                uint d = (uint)GetMicrosecondCount() - t0;
+                totUs += d; if(d > maxUs) maxUs = d;
+            }
+            Print("[BXP] step avg=", (int)(totUs / 20 / 1000), "ms max=", (int)(maxUs / 1000),
+                  "ms | band=", (int)(s_bxProfBandUs / 20 / 1000),
+                  " rung=", (int)(s_bxProfRungUs / 20 / 1000),
+                  " cap=", (int)(s_bxProfCapUs / 20 / 1000),
+                  " n=", (int)s_bxProfN);
+            TH3BaseLadderSweep();
+            ObjectDelete(0, TH3_BASE_EDITOR);
+        }
+    }
     // MT5-ONLY (P-UI-223): decode the UI skins before any label exists.
     CompatWarmUiSkins();
     // MT5-ONLY (P-PERF-117b): BEFORE this instance creates one object, name what
@@ -781,7 +812,9 @@ void OnTimer()
 
     // MT5-ONLY PLATFORM CALL - keep the emulated MQL4 series arrays live on a
     // chart that is not ticking (MQL4's arrays always were).
+    uint _s_ref = CompatUsNow();
     CompatRefreshChartData();
+    _s_ref = CompatUsNow() - _s_ref; uint _s_all = CompatUsNow();
     // MT5-ONLY COST LEDGER: a 60 s heartbeat, so the emulation's own price is
     // visible while the indicator runs instead of only at teardown. Gated by
     // COMPAT_LEDGER in MQL5Compat.mqh - undefined it and this compiles away.
@@ -793,7 +826,9 @@ void OnTimer()
     // P-PERF-110c (2026-10-17): a TF-switch attach defers the legacy tool
     // restores (leg upgrade + TH3 pattern restore) to this first 250 ms frame,
     // so the ladder family paints at ~100 ms and the tools follow invisibly.
-    TailRestoreDeferred();
+    uint _p_a = CompatUsNow();
+    TailRestoreDeferred();
+    uint _p_b = CompatUsNow();
     // P-UI-113-OFF (2026-09-23): no fast window — every tick is housekeeping.
 
     // P-TH3-REC-04 (2026-10-05): age out the recorder's one-second receipt. The
@@ -801,7 +836,8 @@ void OnTimer()
     // MT4 paints when the event handler returns — a Sleep in the press froze the
     // terminal for a second and showed nothing. One comparison per 250 ms, and
     // the first line of the function so a still chart settles the label.
-    TH3RecorderFlashTick();
+    TH3RecorderFlashTick();
+    uint _p_c = CompatUsNow();
 
     // P-BK-124 (ported from MT4): age out the knot capture's one-second flash.
     // The press arms a label; the pump that ages the label out rides the TICKS,
@@ -813,7 +849,8 @@ void OnTimer()
     // the chart also fires a chart-change event (which invalidates immediately);
     // this line covers a missed notification and costs two terminal reads per
     // quarter second instead of two per hit-test item.
-    CircUIMetricsInvalidate();
+    CircUIMetricsInvalidate();
+    uint _p_d = CompatUsNow();
 
     // P-UI-140: and the orb's and the chip's PLACES are re-derived from their
     // fractions on the same pass, so a window that comes back a different size
@@ -822,7 +859,8 @@ void OnTimer()
     // changed; the work runs only when the box really is a different box. The
     // CHART_CHANGE branch calls the same function first, so this line is the
     // safety net behind a missed notification — the exact shape of the line above.
-    CircHomesRefresh();
+    CircHomesRefresh();
+    uint _p_e = CompatUsNow();
 
     // FIX: If indicator is not yet fully initialized (e.g. waiting for history),
     // retry drawing periodically even without new ticks.
@@ -837,7 +875,15 @@ void OnTimer()
     CoopOwe(COOP_JOB_OBJ_CLEANUP);
     CoopOwe(COOP_JOB_LABEL_EXPIRY);
     CoopOwe(COOP_JOB_STATUS_TEXT);
+    uint _s_pre = CompatUsNow() - _s_all;
+    static uint _pMaxTail=0,_pMaxFlash=0,_pMaxMet=0,_pMaxHomes=0;
+    if(_p_b-_p_a>_pMaxTail) _pMaxTail=_p_b-_p_a;
+    if(_p_c-_p_b>_pMaxFlash) _pMaxFlash=_p_c-_p_b;
+    if(_p_d-_p_c>_pMaxMet) _pMaxMet=_p_d-_p_c;
+    if(_p_e-_p_d>_pMaxHomes) _pMaxHomes=_p_e-_p_d;
     CoopPump();
+    uint _s_coop = CompatUsNow() - _s_all - _s_pre;
+    uint _s_b0 = CompatUsNow();
 
 #ifdef BIOTAK_RENDER_ENGINE
     // MT5-ONLY (R-RENDER-ENGINE): the net under the CHART_CHANGE channel —
@@ -848,8 +894,11 @@ void OnTimer()
 
     // --- UI kit: HTF forming candle + new-bar redraw + chart-lock watchdog ---
     // (P-UI-40's UISyncDrain rides inside RefreshKitOnBar — one drain owner.)
+    uint _s_bridge = CompatUsNow() - _s_b0;
+    uint _s_k0 = CompatUsNow();
     RefreshKitOnBar();
     ChartScrollReconcile();
+    uint _s_kit = CompatUsNow() - _s_k0;
 
     // P-LM-09: the leg meter's readout is a 4-second VISITOR, and this is its clock.
     // It belongs here and not in OnCalculate: a plate must expire on a chart that has
@@ -910,6 +959,23 @@ void OnTimer()
     // the terminal's log) - while a timer tick ~1 s later reads the real range
     // (`window hi=4410.70000 lo=4230.80000` on XAUUSD,H1). Anything needing the
     // visible window belongs HERE, never in OnInitHandler.
-    { uint _tmD = CompatUsNow() - _tmA; if(_tmD > s_tmrMaxUs) s_tmrMaxUs = _tmD; }
+    { uint _tmD = CompatUsNow() - _tmA; if(_tmD > s_tmrMaxUs) s_tmrMaxUs = _tmD;
+      // [TMRP] TEMPORARY (2026-11-22): which stage holds the thread between moves.
+      uint _s_sweep = _tmD - _s_ref - _s_pre - _s_coop - _s_bridge - _s_kit;
+      if(_tmD >= 12000)
+      {
+         static uint _tpGate = 0; uint _tpNow = GetTickCount();
+         if(_tpGate == 0 || _tpNow - _tpGate >= 1000)
+         { _tpGate = _tpNow;
+           Print("[TMRP] tot=", (int)(_tmD / 1000), "ms refresh=", (int)(_s_ref / 1000),
+                 " pre=", (int)(_s_pre / 1000), " coop=", (int)(_s_coop / 1000),
+                 " bridge=", (int)(_s_bridge / 1000), " kit=", (int)(_s_kit / 1000),
+                 " sweeps=", (int)(_s_sweep / 1000),
+                 " | max tail=", (int)(_pMaxTail/1000), " flash=", (int)(_pMaxFlash/1000),
+                 " met=", (int)(_pMaxMet/1000), " homes=", (int)(_pMaxHomes/1000));
+           _pMaxTail=0;_pMaxFlash=0;_pMaxMet=0;_pMaxHomes=0;
+         }
+      }
+    }
 }
 

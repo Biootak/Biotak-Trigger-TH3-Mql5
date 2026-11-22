@@ -211,6 +211,10 @@ void TH3BaseLadderCaptionSweep()
       ThrottledChartRedraw();                              // the visit's end paints like its start
 }
 
+// [BXPROF] TEMPORARY (2026-11-22): which half of a drag step costs what on MT5.
+#ifdef __MQL5__
+uint s_bxProfBandUs=0, s_bxProfRungUs=0, s_bxProfCapUs=0, s_bxProfN=0;
+#endif
 void TH3BaseLadderRender()
 {
    // The F mute owns the chart (P-UI-160b): its walk masks this family, and a
@@ -290,6 +294,9 @@ void TH3BaseLadderRender()
       int   rungStyle = (pal && !isStep) ? (int)STYLE_DOT : (int)STYLE_SOLID;
 
       // The band first: a surface is born under the ink it hosts (P-LOG-10 law 2).
+#ifdef __MQL5__
+      uint _bp = (uint)GetMicrosecondCount();
+#endif
       if(!pal || isStep)
       {
          SZoneCreationRequest req = ZoneRequestNew();
@@ -316,6 +323,10 @@ void TH3BaseLadderRender()
          if(ObjectFind(0, midBand) >= 0) DeleteZone(midBand);
       }
 
+#ifdef __MQL5__
+      s_bxProfBandUs += (uint)GetMicrosecondCount() - _bp;
+      uint _bp2 = (uint)GetMicrosecondCount();
+#endif
       // Then the rung. The caption names the step, its distance and the band —
       // the old tool's own reading order (`TH3Renderer_B.mqh:1339`).
       string ln  = TH3BaseLadderName("L_", k);
@@ -357,6 +368,9 @@ void TH3BaseLadderRender()
       }
       if(inpTH3LabelPosition != TH3_LABEL_HIDDEN)
          ObjectSetString(0, ln, OBJPROP_LEVELTEXT, 0, txt);
+#ifdef __MQL5__
+      s_bxProfRungUs += (uint)GetMicrosecondCount() - _bp2;
+#endif
       rungN++;
    }
 
@@ -370,6 +384,9 @@ void TH3BaseLadderRender()
    // it down on the 250 ms clock. The anchor is written on the EXISTING path too
    // — a chart restored after a killed terminal carries an older build's anchor,
    // and Touch rule 4 says heal, never leave it on the line.
+#ifdef __MQL5__
+   uint _bp2c = (uint)GetMicrosecondCount();
+#endif
    string lab = TH3_BXL_PREFIX + "Label";
    if(inpTH3LabelPosition == TH3_LABEL_HIDDEN)
    {
@@ -402,6 +419,9 @@ void TH3BaseLadderRender()
          s_th3BxlCapUntil = 0;
    }
 
+#ifdef __MQL5__
+   s_bxProfCapUs += (uint)GetMicrosecondCount() - _bp2c; s_bxProfN++;
+#endif
    s_th3BxlKey = key;
    s_th3BxlInk = ink;      // P-TH3-BAND-07: the ink this family now wears
 #ifndef BUILD_LITE
@@ -409,6 +429,23 @@ void TH3BaseLadderRender()
    // CHANGED frame - a still frame returns above and pays nothing for it. It
    // answers the only question a report can raise about this surface: how many
    // rungs the box put on the chart, at what P/S, and where level 0 sits.
+   //
+   // MT5-ONLY (P-PERF-190, 2026-11-22) — AND IT IS RATE-BOUNDED, BECAUSE IT SITS
+   // ON THE REALTIME PATH. `DrawStripDiagEmit` is one `Print`, i.e. a synchronous
+   // journal write on MT5, and a live resize changes this geometry on EVERY
+   // step: measured 25 lines in 1.2 s while the hand dragged the box (~20
+   // journal writes a second inside the gesture the user feels). The question
+   // the witness exists for — "does the terminal publish the dragged box's
+   // anchors while the button is down?" — is answered and shipped, so the line
+   // keeps its evidence and loses its cadence: at most one per 500 ms of held
+   // move, the same bound its sibling probe (TH3BaseLadderWitness) already uses.
+#ifdef __MQL5__
+   static uint s_bxEmitMs = 0;
+   uint bxNow = GetTickCount();
+   bool bxEmit = (s_bxEmitMs == 0 || bxNow < s_bxEmitMs || bxNow - s_bxEmitMs >= 500);
+   if(bxEmit) s_bxEmitMs = bxNow;
+   if(bxEmit)
+#endif
    DrawStripDiagEmit("[P-TH3-BAND-05] box=" + DoubleToString(box / pip, 1) +
                      "p P=" + DoubleToString(box / pip, 1) +
                      " S=" + DoubleToString(step / pip, 1) +

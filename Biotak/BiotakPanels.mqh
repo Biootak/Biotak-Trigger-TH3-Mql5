@@ -11912,16 +11912,28 @@ void PnlDragPoll()
 
 void RefreshKitOnBar()
 {
+   // [KITP] TEMPORARY (2026-11-22): the kit is the timer's biggest always-on
+   // item (`[TMRP] kit=`); this names the part that owns it.
+#ifdef __MQL5__
+   uint _k0 = CompatUsNow(); uint _kPrev = _k0; int _km[12]; int _kn = 0;
+#define KITP_STEP() { uint _kN = CompatUsNow(); _km[_kn++] = (int)(_kN - _kPrev); _kPrev = _kN; }
+#else
+#define KITP_STEP()
+#endif
    // Called from OnCalculate AND OnTimer — i.e. on every tick twice.
    PnlRestoreSaved();   // P-UI-142: once — reopens the teardown snapshot's panel, if any
    DrawStripStateRestore();   // P-UI-146: once — the strip, its gear tab and its pin, same gate
+   KITP_STEP();
    // RefreshUIPerTick() already self-throttles (500ms + change guards), so
    // this is a straight pass-through; kept as a seam for future bar-only work.
    RefreshUIPerTick();
+   KITP_STEP();
    BkHoldPoll();   // stationary-press hold needs key-state polling (no event exists for it)
    CpHoldPoll();   // P-UI-101: the custom price line's own hold, same zero-move backup
+   KITP_STEP();
    DrawStripHoldSelectPoll();   // P-UI-113g: restore native selection after MT4's release
    BoxExtrasPump();             // P-DRAW-21/22: box mid follow + extend steps (2s/new-bar throttled)
+   KITP_STEP();
    // P-UI-127: the card drag's polled shadow stays out, on its own measurement
    // (P-UI-75a): it armed ZERO of that session's 197 drags (the terminal's
    // KEYSTATE probe never reads "down", P-UI-83) while its per-tick probe was
@@ -11930,12 +11942,32 @@ void RefreshKitOnBar()
    // function stays below; restore = uncomment this call.
    // PnlDragPoll();  // P-UI-75a: the same net for the card drag (one press contract)
    PnlSyncOpenStepRow();   // open Step card follows E/Tools changes (change-guarded)
+   KITP_STEP();
    UISyncDrain();          // P-UI-40: hotkey-raised requests settle here too
+   KITP_STEP();
    BkMiniStripHeal();      // strip closes itself when its box vanished (R-BKSTRIP)
+   KITP_STEP();
    // P-UI-93: the display is a measurement too. The tick/timer pump is where a
    // DPI change that emits NO chart event is still caught (a Windows scale
    // change with the window in place); the probe is 2 s-gated, and the rebuild
    // happens only when the value really moved.
    if(PnlDpiPoll()) UIRebuildForMetrics();
+   KITP_STEP();
+#ifdef __MQL5__
+   {
+      static uint _kgate = 0; uint _know = GetTickCount();
+      uint _ktot = CompatUsNow() - _k0;
+      if(_ktot >= 4000 && (_kgate == 0 || _know - _kgate >= 1000))
+      {
+         _kgate = _know;
+         Print("[KITP] tot=", (int)(_ktot / 1000), "ms restore=", _km[0] / 1000,
+               " perTick=", _km[1] / 1000, " holds=", _km[2] / 1000,
+               " stripHold=", _km[3] / 1000, " stepRow=", _km[4] / 1000,
+               " uiSync=", _km[5] / 1000, " miniHeal=", _km[6] / 1000,
+               " dpi=", _km[7] / 1000, " ofn=", _kn);
+      }
+   }
+   #undef KITP_STEP
+#endif
 }
 #endif // BIOTAK_PANELS_LIFE_MQH
