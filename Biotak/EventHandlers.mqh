@@ -6975,6 +6975,28 @@ void OnChartEventHandler(const int id, const long &lparam, const double &dparam,
         // is valid box text).
         if(g_PalHexFocus || g_BkTextFocus || AnyStripTextFieldFocused()) return;
 #endif
+        // P-PERF-207 (TEMPORARY, remove with the drag fix) — THE DRAG-ABLATION
+        // SWITCH. One key, six pictures: the ladder is rebuilt with one layer
+        // removed at a time, so a single live test can say WHICH layer the hand
+        // sees trailing instead of another round of whole-gesture averages.
+        // A sweep comes first, because a mode that drops a layer must also drop
+        // what the previous mode had already drawn.
+        // Lite carries no TH3 tool at all (the entry includes TH3Tool under
+        // `#ifndef BUILD_LITE`), so the switch lives under the same guard.
+#ifndef BUILD_LITE
+        if((int)lparam == 'Y')
+        {
+            g_th3AblMode = (g_th3AblMode + 1) % 6;
+            Print("TH3 ABLATION mode=", g_th3AblMode,
+                  "  [0 all | 1 no band fill | 2 no band edges | 3 no bands |",
+                  " 4 no rungs | 5 no hand lead]");
+            TH3BaseLadderSweep();
+            TH3BaseLadderRender();
+            RepaintForDiscreteAction();
+            return;
+        }
+#endif
+
         // TH3TOOL-ON (2026-09-19): restored from TH3TOOL-OFF.
 #ifndef BUILD_LITE
         // Backspace = undo last TH3 drawing point (X, A, B, C placement)

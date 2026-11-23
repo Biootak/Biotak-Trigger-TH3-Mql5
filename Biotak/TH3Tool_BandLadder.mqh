@@ -40,6 +40,43 @@
 #define TH3_TOOL_BANDLADDER_MQH
 
 #define TH3_BXL_PREFIX "TH3_BASE_Ladder_"   // under TH3_BASE_ on purpose: the deinit sweep already owns that prefix
+
+// P-PERF-208 (2026-11-23) — THE LADDER'S PAINT BELONGS TO THE ENGINE, NOT TO THE
+// CHART'S OBJECT LIST.
+//
+// Every round so far made the OBJECT path cheaper, which is the wrong end: the
+// object family is ten filled rectangles, thirty edge segments and eighteen FIBO
+// rungs — fifty-nine chart objects in one family — and on MT5 every one of them
+// holds a disk write, so a redraw has to re-project all of them. The product
+// already ships the answer for exactly this problem: `Engine\RenderBridge.mqh`
+// paints the TH3 pattern's bands and segments on a bitmap layer, and the user's
+// own report names the difference — the LINES (canvas) ride the hand while the
+// ZONES (objects) arrive late.
+//
+// The bridge is included AFTER this module (it follows LevelPipeline in the
+// entry), so the three calls are declared here the same way the ladder's own
+// gesture latch already is. They are `#ifdef`-guarded with everything else, so
+// a build without the engine compiles this file to the object path verbatim.
+//
+// The BANDS (fill + its three edges) move to the canvas first: they are forty of
+// the fifty-nine objects and the heaviest to paint. The rungs stay objects for
+// one more round because their captions are `OBJPROP_LEVELTEXT` of a FIBO — the
+// one part of the picture whose placement the canvas text painter would have to
+// reproduce exactly, and a wrong caption is worse than a slow one.
+#ifdef BIOTAK_RENDER_ENGINE
+#define TH3_BXL_CANVAS_BASE "TH3_BASE_Ladder"   // RBridgePattern family of the whole ladder
+bool RBridgeActive();
+void RBridgePatternBegin(const string base);
+void RBridgePatternBand(const string name,const long t0,const long t1,
+                        const double p0,const double p1,const color clr,
+                        const bool rayRight,const bool visible);
+void RBridgePatternSeg(const string name,const long t1,const double p1,
+                       const long t2,const double p2,const color clr,
+                       const int style,const int width,const bool rayRight,
+                       const bool visible);
+void RBridgePatternCommit(const string base);
+void RBridgePatternDropBase(const string base);
+#endif
 // P-TH3-BAND-06 (2026-11-19): NINE STEPS PER SIDE («استپ7 نداره چرا تا 9 تا باشه
 // اوکی»). The side was 6, so the highest odd rung was 5 — Step7 could not exist,
 // by arithmetic and not by a missing hue. Nine makes the odd rungs 1/3/5/7/9 on
@@ -99,6 +136,32 @@ string s_th3BxlTxt[2 * TH3_BXL_SIDE + 1];
 bool     s_th3BxlTxtOk   = false;   // the table below describes THIS height
 double   s_th3BxlTxtStep = 0.0;     // ... built from this step
 double   s_th3BxlTxtBox  = 0.0;     // ... and this box
+
+//=============================================================================
+// P-PERF-207 (TEMPORARY — REMOVE WITH THE DRAG FIX) — THE ABLATION SWITCH.
+//
+// Every round so far argued from a whole-gesture average (rend_avg, steps, gap),
+// and every round therefore named a different suspect. What is actually needed
+// is the opposite: draw ONE layer at a time and let the hand say which one
+// trails. `Y` cycles this at runtime — no rebuild and no input dialog — the
+// journal names the mode, and `[BDR]` / `[P-TH3-BAND-05]` carry it, so a log can
+// never be read against the wrong layer.
+//
+//   0  everything (the shipped picture)
+//   1  no band FILL      - the ten rectangles off; edges + rungs on
+//   2  no band EDGES     - the thirty `_B_*` segments off; fill + rungs on
+//   3  no BANDS at all   - rungs only
+//   4  no RUNGS          - bands only
+//   5  no HAND LEAD      - published geometry only (the pre-P-PERF-205 shape)
+//
+// The question each mode answers is not "is it fast" but "does the LAG move":
+// a layer that is not drawn cannot be the one the hand sees trailing.
+//=============================================================================
+int  g_th3AblMode = 0;
+bool TH3AblBandFill() { return (g_th3AblMode != 1 && g_th3AblMode != 3); }
+bool TH3AblBandEdge() { return (g_th3AblMode != 2 && g_th3AblMode != 3); }
+bool TH3AblRungs()    { return (g_th3AblMode != 4); }
+bool TH3AblLead()     { return (g_th3AblMode != 5); }
 string s_th3BxlCapTxt = "";
 bool   s_th3BxlMidSwept = false;   // the even-rung band sweep already ran under THIS ink
 
@@ -322,6 +385,7 @@ void TH3BaseLadderLeadCursor(const double cp)
 #define TH3_BXL_LEAD_MAX_BOXES 4.0   // a lead beyond four box heights is not a hand
 double TH3BaseLadderLeadPrice()
 {
+   if(!TH3AblLead()) return 0.0;   // P-PERF-207 (TEMPORARY): the ablation switch
    if(!s_th3BxlLeadOn || !s_th3BxlLeadMove) return 0.0;
    if(!TH3BaseLadderHandLive()) return 0.0;
    if(!(s_th3BxlLeadCurP > 0.0) || !(s_th3BxlLeadRefP > 0.0)) return 0.0;
@@ -459,9 +523,78 @@ color TH3BaseLadderStepHue(const int k)
 // One family, one sweep: the rung lines, the bands AND the bands' border
 // segments (`_B_Top/_B_Bottom/_B_Left`, born by ZoneFactory under the same
 // prefix) and the box caption. Called at OFF, at the band's delete and at attach.
+#ifdef BIOTAK_RENDER_ENGINE
+static bool s_th3BxlCanvas = false;   // the canvas owns this family's picture right now
+
+// P-PERF-208b — THE FAMILY IS MASKED, NEVER DELETED.
+//
+// When the engine takes the ladder over, the object family that an older build
+// (or the A/B path) left on the chart must stop being DRAWN — but it must not be
+// destroyed: the product's own law is that a show/hide is a bulk MASK
+// (`OBJPROP_TIMEFRAMES`), never a delete, because a delete cannot be undone and
+// the mask system then has nothing to manage. A masked object also costs the
+// chart no paint, which is the whole point: the canvas paints this family now.
+//
+// So the takeover is `OBJ_NO_PERIODS` on every name under the ladder's prefix,
+// and the hand-back (engine off) is `OBJ_ALL_PERIODS` on the same names. Rare
+// events — one walk when the painter changes, never per frame.
+void TH3BaseLadderObjectsMask(const bool visible)
+{
+   // `long`, not ENUM_TIMEFRAMES: the property's value is a long and the
+   // ternary's own type is int, so an enum here is the implicit conversion the
+   // compiler warns about (warning 42). One cast at the source, none at the call.
+   const long tf = (long)(visible ? OBJ_ALL_PERIODS : OBJ_NO_PERIODS);
+   for(int i = ObjectsTotal(0, -1, -1) - 1; i >= 0; i--)
+   {
+      const string nm = ObjectName(0, i, -1, -1);
+      if(StringFind(nm, TH3_BXL_PREFIX) != 0) continue;
+      ObjectSetInteger(0, nm, OBJPROP_TIMEFRAMES, tf);
+   }
+}
+
+// P-PERF-208 — ONE BAND, PAINTED THE WAY `CreateZone` WOULD HAVE PAINTED IT.
+//
+// The colours are not re-invented: `CreateZone` blends the request's colour with
+// the chart background at `transparency` (`GetZoneRenderColor`), derives the two
+// bevel tones from that blend (`BioZoneEdgeTones`, light from the top-left), and
+// styles the three segments from the border rows. This is the same three calls
+// in the same order, so the canvas cannot show a different tint than the object
+// path — and a later change to the blend moves both together because there is
+// still only one owner of the formula.
+void TH3BaseLadderCanvasBand(const string nm, const color ink,
+                             const double zTop, const double zBot,
+                             const datetime tL, const datetime tR,
+                             const bool fillWanted, const bool edgeWanted)
+{
+   const color bandC = GetZoneRenderColor(ink, inpTH3ZoneTransparency);
+   int bStyle = inpTH3ZoneBorderStyle;
+   if(bStyle < STYLE_SOLID || bStyle > STYLE_DASHDOTDOT) bStyle = STYLE_SOLID;
+   int bWidth = inpTH3ZoneBorderWidth;
+   if(bWidth < 1 || bWidth > 5) bWidth = 1;
+   const bool doFill = (fillWanted && TH3AblBandFill());
+   const bool doEdge = (edgeWanted && TH3AblBandEdge());
+   if(doFill)
+      RBridgePatternBand(nm, (long)tL, (long)tR, zTop, zBot, bandC, true, true);
+   if(doEdge)
+   {
+      const color under = doFill ? bandC : GetCachedChartBgColor();
+      color lit = bandC, shd = bandC, lt = bandC, sd = bandC;
+      BioZoneEdgeTones(bandC, under, lt, sd); lit = lt;
+      BioZoneEdgeTones(bandC, under, lt, sd); shd = sd;
+      RBridgePatternSeg(nm + "_B_Top",    (long)tL, zTop, (long)tR, zTop, lit, bStyle, bWidth, true,  true);
+      RBridgePatternSeg(nm + "_B_Bottom", (long)tL, zBot, (long)tR, zBot, shd, bStyle, bWidth, true,  true);
+      RBridgePatternSeg(nm + "_B_Left",   (long)tL, zBot, (long)tL, zTop, lit, bStyle, bWidth, false, true);
+   }
+}
+#endif
+
 void TH3BaseLadderSweep()
 {
    ObjectsDeleteAll(0, TH3_BXL_PREFIX);
+#ifdef BIOTAK_RENDER_ENGINE
+   RBridgePatternDropBase(TH3_BXL_CANVAS_BASE);   // P-PERF-208: the canvas twin of this sweep
+   s_th3BxlCanvas = false;                        // the next pass takes any object family off again
+#endif
    s_th3BxlKey = "";
    s_th3BxlInk = "";                       // P-TH3-BAND-07: a rebuilt family is re-inked
    s_th3BxlT1 = 0; s_th3BxlT2 = 0;         // ...and the probe has no anchors to compare
@@ -594,12 +727,40 @@ void TH3BaseLadderRender()
    bool probeAlive = (s_th3BxlAliveMs == 0 || aliveNow < s_th3BxlAliveMs ||
                       aliveNow - s_th3BxlAliveMs >= TH3_BXL_ALIVE_MS);
    bool familyAlive = true;
-   if(probeAlive)
+   // P-PERF-208: on the canvas there is no object family to ask about — the seen/
+   // unseen sweep in `RBridgePatternCommit` IS the alive answer, and it is free.
+#ifdef BIOTAK_RENDER_ENGINE
+   const bool rbr = RBridgeActive();
+#else
+   const bool rbr = false;
+#endif
+   if(!rbr && probeAlive)
    {
       familyAlive = (ObjectFind(0, TH3BaseLadderName("L_", 1)) >= 0);
       s_th3BxlAliveMs = aliveNow;
    }
+   if(rbr) s_th3BxlAliveMs = aliveNow;
    if(key == s_th3BxlKey && familyAlive) return;
+#ifdef BIOTAK_RENDER_ENGINE
+   if(rbr)
+   {
+      // The FIRST canvas pass takes an older build's object family off the chart:
+      // two painters on one picture is the one outcome this must never have.
+      if(!s_th3BxlCanvas)
+      {
+         TH3BaseLadderObjectsMask(false);   // P-PERF-208b: mask, never delete
+         s_th3BxlCanvas = true;
+      }
+      RBridgePatternBegin(TH3_BXL_CANVAS_BASE);   // clears `seen` for this pass
+   }
+   else if(s_th3BxlCanvas)
+   {
+      // The engine went away (or was never armed): give the object family its
+      // mask back, so the object path below paints a visible ladder again.
+      TH3BaseLadderObjectsMask(true);
+      s_th3BxlCanvas = false;
+   }
+#endif
    // P-TH3-BAND-07: a family that had to be REBUILT wears none of our ink yet, so
    // the ink is written with it. A pass whose ink key is unchanged — the live drag,
    // the typed row, a resize — skips the six per-rung colour/style writes: those
@@ -638,7 +799,7 @@ void TH3BaseLadderRender()
 #ifdef __MQL5__
       uint _bp = (uint)GetMicrosecondCount();
 #endif
-      if(!pal || isStep)
+      if((!pal || isStep) && (TH3AblBandFill() || TH3AblBandEdge()))
       {
          SZoneCreationRequest req = ZoneRequestNew();
          req.name                = TH3BaseLadderName("Z_", k);
@@ -647,12 +808,19 @@ void TH3BaseLadderRender()
          req.zoneColor           = (pal ? rungInk : rowInk);
          req.transparency        = inpTH3ZoneTransparency;
          req.borderTransparency  = inpTH3ZoneTransparency;   // the edge follows its own band unless a row says otherwise
-         req.filled              = bandFill;
-         req.outline             = bandEdge;
+         req.filled              = (bandFill && TH3AblBandFill());
+         req.outline             = (bandEdge && TH3AblBandEdge());
          req.borderStyle         = inpTH3ZoneBorderStyle;
          req.borderWidth         = inpTH3ZoneBorderWidth;
          req.startTime           = tL;
          req.endTime             = tR;
+         // P-PERF-208: the canvas paints this band (fill + its three edges) on the
+         // engine layer; the object path is the fallback and the A/B reference, and
+         // a build without the engine compiles to exactly that one line.
+#ifdef BIOTAK_RENDER_ENGINE
+         if(rbr) TH3BaseLadderCanvasBand(req.name, req.zoneColor, zTop, zBot, tL, tR, bandFill, bandEdge);
+         else
+#endif
          CreateZone(req);                        // the level family's own band (one ratio, one painter)
          bandN++;
       }
@@ -664,7 +832,7 @@ void TH3BaseLadderRender()
          // changed pass — on MT5 ObjectFind is a SYNCHRONOUS drain of the whole
          // enqueued write queue (MT5ObjMemo's header), so nine probes per step
          // were nine queue round-trips inside the gesture the hand feels.
-         if(!s_th3BxlMidSwept)
+         if(!rbr && !s_th3BxlMidSwept)
          {
             string midBand = TH3BaseLadderName("Z_", k);
             if(ObjectFind(0, midBand) >= 0) DeleteZone(midBand);
@@ -677,6 +845,7 @@ void TH3BaseLadderRender()
 #endif
       // Then the rung. The caption names the step, its distance and the band —
       // the old tool's own reading order (`TH3Renderer_B.mqh:1339`).
+      if(!TH3AblRungs()) continue;   // P-PERF-207 (TEMPORARY): the ablation switch
       string ln  = TH3BaseLadderName("L_", k);
       // P-PERF-206: THE MOVE IS THE EXISTENCE TEST. `ObjectMoveCompat` already
       // asks the memoized find and answers MQL4's false for a missing name, so
@@ -835,6 +1004,7 @@ void TH3BaseLadderRender()
                      " fill=" + IntegerToString((int)bandFill) +
                      " step1=" + IntegerToString((int)TH3BaseLadderStepHue(1)) +
                      " palette=" + IntegerToString(TH3BaseLadderPalette()) +
+                     " abl=" + IntegerToString(g_th3AblMode) +
                      " tL=" + TimeToString(tL) +
                      " spanH=" + IntegerToString((int)((tR - tL) / 3600)));
 #endif
@@ -865,6 +1035,11 @@ void TH3BaseLadderRender()
    // DragFrameBudgetFrame in UtilityFunctions.
    // P-PERF-200: a MOVING BOX is a held gesture on MT5 even when no button bit
    // and no view lock ever said so (see the latch at the top of this file).
+   // P-PERF-208: the staged family becomes pixels HERE — one commit, one layer,
+   // the same commit the TH3 pattern's own bands and segments ride on a drag.
+#ifdef BIOTAK_RENDER_ENGINE
+   if(rbr) RBridgePatternCommit(TH3_BXL_CANVAS_BASE);
+#endif
    if(TH3LadderGestureLive() || TH3BaseLadderHandLive()) DragFrameRedrawBudgeted();
    else ThrottledChartRedraw();
 }

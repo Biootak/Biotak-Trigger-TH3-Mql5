@@ -4921,7 +4921,8 @@ void TH3BandDragStepWitness(bool moved, uint usGeo, uint usRender)
                           s_bxProfN > 0 ? (int)(s_bxProfBandUs / s_bxProfN) : 0,
                           s_bxProfN > 0 ? (int)(s_bxProfRungUs / s_bxProfN) : 0,
                           s_bxProfN > 0 ? (int)(s_bxProfCapUs  / s_bxProfN) : 0,
-                          (int)ObjectsTotalReal(0, -1, -1)));
+                          (int)ObjectsTotalReal(0, -1, -1)) +
+                          " abl=" + IntegerToString(g_th3AblMode));  // P-PERF-207 (TEMPORARY)
     DragFramePaintReset();
     s_bxProfBandUs = 0; s_bxProfRungUs = 0; s_bxProfCapUs = 0; s_bxProfN = 0;
     s_bdS_N = 0; s_bdS_Skip = 0; s_bdS_Geo = 0; s_bdS_Ren = 0; s_bdS_RenMx = 0;
