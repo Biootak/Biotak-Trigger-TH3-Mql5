@@ -517,7 +517,7 @@ void RefreshUIPerTick()
    if(_pkTot >= 4000 && (_pkGate == 0 || _pkNow - _pkGate >= 1000))
    {
       _pkGate = _pkNow;
-      Print("[PKP] tot=", (int)(_pkTot/1000), "ms warm=", (int)(_pkMaxWarm/1000),
+      if(g_hotProbeOn) Print("[PKP] tot=", (int)(_pkTot/1000), "ms warm=", (int)(_pkMaxWarm/1000),
             " htf=", (int)(_pkMaxHtf/1000), " tip=", (int)(_pkMaxTip/1000),
             " heal=", (int)(_pkMaxHeal/1000), " menu=", (int)(_pkMaxMenu/1000),
             " trade=", (int)(_pkMaxTrade/1000), " maxtot=", (int)(_pkMaxTot/1000));

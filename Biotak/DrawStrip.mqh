@@ -969,6 +969,7 @@ static int s_dsDiagFh = INVALID_HANDLE;
 // fixing, one level down from the ones above it.
 void DrawStripDiagEmit(const string line)
 {
+   if(!g_hotProbeOn) return;   // P-PERF-213: 18 journal writes a second during a drag
    Print(line);
    if(s_dsDiagFh == INVALID_HANDLE)
       s_dsDiagFh = FileOpen("biotak_diag_" + Symbol() + "_" + IntegerToString(ChartID()) + ".txt",
@@ -1006,7 +1007,7 @@ void DrawStripDiagClose()
 // this file's comment contradicting its code. MT4 pays the same journal volume
 // and the witnesses are the project's only proof of what the code did, so the
 // fallback is MT4's.
-void DrawStripDiagEmit(const string line) { Print(line); }
+void DrawStripDiagEmit(const string line) { if(g_hotProbeOn) Print(line); }
 // P-PERF-95: nothing was opened, so nothing is closed — the call site below
 // stays one line on both builds.
 void DrawStripDiagClose() { }
@@ -10934,13 +10935,13 @@ bool DrawStripOnEvent(const int id, const long &lparam, const double &dparam, co
           {
              _mvGate2 = _mvNow2;
              if(s_mvHeld)
-                Print("[mvus-ds2] total=", (int)_mvTot2,
+                if(g_hotProbeOn) Print("[mvus-ds2] total=", (int)_mvTot2,
                       " press=", (int)((s_mvB - s_mvA) / 1000),
                       " arm=", (int)((s_mvC - s_mvB) / 1000),
                       " follow=", (int)((s_mvD - s_mvC) / 1000),
                       " tail=", (int)((_mvX - s_mvD) / 1000));
              else
-                Print("[mvus-ds2] total=", (int)_mvTot2, " path=press");
+                if(g_hotProbeOn) Print("[mvus-ds2] total=", (int)_mvTot2, " path=press");
           }
        }
     }
@@ -11215,7 +11216,7 @@ bool DrawStripOnEvent(const int id, const long &lparam, const double &dparam, co
          if(_mvGate == 0 || _mvNow - _mvGate >= 1000)
          {
             _mvGate = _mvNow;
-            Print("[mvus-ds] total=", (int)_mvTot,
+            if(g_hotProbeOn) Print("[mvus-ds] total=", (int)_mvTot,
                   " press=", (int)((s_mvB - s_mvA) / 1000),
                   " arm=", (int)((s_mvC - s_mvB) / 1000),
                   " follow=", (int)((s_mvD - s_mvC) / 1000),

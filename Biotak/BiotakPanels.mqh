@@ -11960,7 +11960,7 @@ void RefreshKitOnBar()
       if(_ktot >= 4000 && (_kgate == 0 || _know - _kgate >= 1000))
       {
          _kgate = _know;
-         Print("[KITP] tot=", (int)(_ktot / 1000), "ms restore=", _km[0] / 1000,
+         if(g_hotProbeOn) Print("[KITP] tot=", (int)(_ktot / 1000), "ms restore=", _km[0] / 1000,
                " perTick=", _km[1] / 1000, " holds=", _km[2] / 1000,
                " stripHold=", _km[3] / 1000, " stepRow=", _km[4] / 1000,
                " uiSync=", _km[5] / 1000, " miniHeal=", _km[6] / 1000,

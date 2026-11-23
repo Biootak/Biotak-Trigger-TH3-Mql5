@@ -675,7 +675,7 @@ void OnChartEvent(const int id,
            int _usInd  = (int)((p4u1 - p4u0) / 1000);
            int _usOwn  = (int)((DiagUsKnot() + DiagUsRay() + DiagUsAbcd() +
                                 DiagUsLeg() + DiagUsHs() + DiagUsCp()) / 1000);
-           Print("[mvus] id=", id, " total=", (int)_usTot,
+           if(g_hotProbeOn) Print("[mvus] id=", id, " total=", (int)_usTot,
                  " ind=", _usInd,
                  " knot=", (int)(DiagUsKnot() / 1000),
                  " ray=", (int)(DiagUsRay() / 1000),
@@ -730,7 +730,7 @@ void OnChartEvent(const int id,
      if(s_anNow - s_anGate >= 1000)
      {
         if(s_anN > 0)
-           Print("[mvus-avg] n=", s_anN,
+           if(g_hotProbeOn) Print("[mvus-avg] n=", s_anN,
                  " tot=", (int)(s_anTot / s_anN),
                  " ind=", (int)(s_anInd / s_anN),
                  " ray=", (int)(s_anRay / s_anN),
@@ -1046,7 +1046,7 @@ void OnTimer()
          static uint _tpGate = 0; uint _tpNow = GetTickCount();
          if(_tpGate == 0 || _tpNow - _tpGate >= 1000)
          { _tpGate = _tpNow;
-           Print("[TMRP] tot=", (int)(_tmD / 1000), "ms refresh=", (int)(_s_ref / 1000),
+           if(g_hotProbeOn) Print("[TMRP] tot=", (int)(_tmD / 1000), "ms refresh=", (int)(_s_ref / 1000),
                  " pre=", (int)(_s_pre / 1000), " coop=", (int)(_s_coop / 1000),
                  " bridge=", (int)(_s_bridge / 1000), " kit=", (int)(_s_kit / 1000),
                  " sweeps=", (int)(_s_sweep / 1000),

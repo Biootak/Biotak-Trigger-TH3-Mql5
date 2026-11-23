@@ -78,8 +78,27 @@ string FocusLogFileName()
    s_focusFile = "TH3_FOCUS_" + sym + "_" + IntegerToString((int)Period()) + ".txt";
    return s_focusFile;
 }
+// P-PERF-213 (2026-11-23) — THE HUNT RIG IS OFF. IT WAS THE LAG.
+//
+// Every one of this morning's instruments writes to DISK on a cadence the hand
+// can feel: `FocusLog` appends to TH3_FOCUS_<chart>.txt (with a flush every
+// second) and the `Print` witnesses append to the terminal's journal, which was
+// 38.6 MB by the time this line was written. `[BD]` alone wrote a line PER DRAG
+// EVENT (~18 a second) and the 1 Hz ledgers ([mvus-avg], [mvus-ds2], [KITP],
+// [PKP], [PANP], [P-PERF-202]) added five or six more a second — each a
+// synchronous write, each showing up in the event ledger as the 94..375 ms
+// `gmax` spike that lands once a second, which is exactly the shape the user
+// reports as «بازهم کند هستش».
+//
+// The measurements they produced are in the commits and in the code they
+// explain, so the rig has done its job. Flip this to `true` to bring the whole
+// family back (every site reads it), but never leave it on for a shipped build:
+// a chart being dragged writes no files.
+const bool g_hotProbeOn = false;
+
 void FocusLog(const string line)
 {
+   if(!g_hotProbeOn) return;             // P-PERF-213: no per-event file writes
    if(s_focusLines >= FOCUS_MAX_LINES) return;
    if(s_focusFh == INVALID_HANDLE)
    {
