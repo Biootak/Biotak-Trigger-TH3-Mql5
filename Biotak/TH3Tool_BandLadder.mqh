@@ -378,6 +378,64 @@ void TH3BaseLadderLeadCursor(const double cp)
    if(cp > 0.0 && MathIsValidNumber(cp)) s_th3BxlLeadCurP = cp;
 }
 
+// P-PERF-211 (2026-11-23) — THE MOVE CHANNEL MAKES ZERO TERMINAL CALLS.
+//
+// THE ARITHMETIC THAT NAMED THE ROOT CAUSE, read off the user's own event ledger
+// (XAUUSDb,M1, 359-421 objects): every slow chart event cost 47 / 62 / 78 / 94 /
+// 109 / 125 ms — 3 / 4 / 5 / 6 / 7 / 8 times 15.6 ms, ONE DISPLAY FRAME. The
+// event path was not computing, it was WAITING, and the number of frames it
+// waited was exactly the number of SYNCHRONOUS terminal calls it made:
+//
+//   * per MOUSE_MOVE (the hand's own channel, ~64 a second): one
+//     `ChartXYToTimePrice` for the lead + FOUR `ObjectGet` in
+//     `TH3BaseLadderGeometryMoved` = 5 calls = the 78 ms bucket, 64 times a
+//     second — five seconds of waiting per second of dragging;
+//   * per OBJECT_DRAG: the same four reads again (eight when the magnet settles)
+//     = the 62..125 ms buckets.
+//
+// Every one of those calls is a round trip through the chart thread, and the
+// thread is exactly where the terminal is painting the box the hand is dragging,
+// so each call costs at least a frame. A handler that pays 5 frames per move can
+// never be in step with the hand: the picture arrives late and then snaps — the
+// report, verbatim.
+//
+// THE CURE is to stop asking the chart questions whose answers we already have.
+// The cursor is the only thing that arrives at the hand's rate, and while a
+// gesture holds the view (`ChartViewLockAcquire`), the pixel-to-price map cannot
+// change: two conversions calibrate it ONCE per gesture and every later move is
+// arithmetic. The box's four anchors are the terminal's to publish, and it
+// publishes them on its OWN channel (`OBJECT_DRAG`), which reads them and SEEDS
+// the render — so the move channel re-reads them only as a 250 ms net, never per
+// move. Net cost of a move after this: microseconds, and the drag is the hand's.
+static double s_th3BxlMapP0 = 0.0;   // price at s_th3BxlMapY0
+static double s_th3BxlMapK  = 0.0;   // price per pixel, downward (negative on a price-up chart)
+static int    s_th3BxlMapY0 = 0;
+static bool   s_th3BxlMapOk = false;
+bool TH3BaseLadderLeadMapOk()   { return s_th3BxlMapOk; }
+void TH3BaseLadderLeadMapDrop() { s_th3BxlMapOk = false; }
+bool TH3BaseLadderLeadMapCalib(const int y)
+{
+   s_th3BxlMapOk = false;
+   int w = 0, yy = 0;
+   datetime t = 0;
+   double p0 = 0.0, p1 = 0.0;
+   // Two probes, 64 px apart: the map is affine inside one window, and a drag
+   // holds the view, so this pair stays true for the whole gesture.
+   if(!ChartXYToTimePrice(0, 1, y, w, t, p0)) return false;
+   if(!ChartXYToTimePrice(0, 1, y + 64, w, t, p1)) return false;
+   if(!(p0 > 0.0) || !(p1 > 0.0)) return false;
+   s_th3BxlMapY0 = y;
+   s_th3BxlMapP0 = p0;
+   s_th3BxlMapK  = (p1 - p0) / 64.0;
+   s_th3BxlMapOk = (s_th3BxlMapK != 0.0);
+   return s_th3BxlMapOk;
+}
+double TH3BaseLadderLeadPriceAtY(const int y)
+{
+   if(!s_th3BxlMapOk || !(s_th3BxlMapP0 > 0.0)) return 0.0;
+   return s_th3BxlMapP0 + (double)(y - s_th3BxlMapY0) * s_th3BxlMapK;
+}
+
 // The lead, in price, for the pass about to run. Zero whenever the hand is not
 // on the box (the 400 ms window), the gesture is a resize, or nothing has been
 // published yet to measure from — i.e. exactly the cases where leading would be

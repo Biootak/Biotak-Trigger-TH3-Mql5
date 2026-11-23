@@ -1523,9 +1523,26 @@ void ChartViewLockRelease()
 // Re-force an OWNED lock - every throttled step of every gesture. A third
 // writer (a template reset, a leaked native drag) can flip the props back while
 // the button is down; read-guarded, so steady state is two reads.
+// P-PERF-212 (2026-11-23) — THE ASSERT IS A NET, NOT A PER-EVENT READ.
+//
+// `ChartViewForceLocked` asks the chart one question (`CHART_MOUSE_SCROLL`) and
+// this was called on EVERY event of a drag - ~18 a second on the terminal's own
+// OBJECT_DRAG channel - for an answer that can only change if a third writer
+// flips it, which is exactly what a net is for and not what a per-event read
+// buys. The read is a synchronous round trip through the chart thread, i.e. at
+// least one display frame (~15.6 ms measured) while a gesture is painting, so
+// the assert alone could eat a third of the drag's budget.
+//
+// 250 ms is the same cadence the product already gives the view-lock watchdog:
+// the props stay ours for the whole gesture, and a drift is corrected inside one
+// tick instead of inside the next mouse move.
+static uint s_viewAssertMs = 0;
 void ChartViewLockAssert()
 {
     if(s_viewLockCount <= 0) return;
+    const uint now = GetTickCount();
+    if(s_viewAssertMs != 0 && now >= s_viewAssertMs && (now - s_viewAssertMs) < 250) return;
+    s_viewAssertMs = now;
     ChartViewForceLocked();
 }
 

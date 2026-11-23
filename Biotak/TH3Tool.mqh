@@ -5281,16 +5281,31 @@ void OnABCDMouseEvent(int id, long lparam, double dparam, string sparam) {
             // never accumulates, and on a terminal that publishes per move it is
             // invisible. It is sampled only while a hand is on the box (the 400 ms
             // window the published change stamps), so a resting chart pays nothing.
+            // P-PERF-211: THE HAND'S CHANNEL ASKS THE CHART NOTHING.
+            // The lead's price used to cost one `ChartXYToTimePrice` PER MOVE and
+            // the anchors four more `ObjectGet` — five synchronous round trips a
+            // move, each worth a display frame on a chart the terminal is
+            // painting (the ledger's 78 ms bucket, 64 times a second). The view
+            // is held for the whole gesture, so two conversions calibrate the
+            // pixel->price map once and every later move is arithmetic; the
+            // anchors belong to `OBJECT_DRAG`, which reads them and seeds the
+            // render, so this channel only re-reads them as a 250 ms net.
             if(TH3BaseLadderHandLive())
             {
-                int      _cw = 0;
-                datetime _ct = 0;
-                double   _cp = 0.0;
-                if(ChartXYToTimePrice(0, (int)lparam, (int)dparam, _cw, _ct, _cp))
-                    TH3BaseLadderLeadCursor(_cp);
+                if(!TH3BaseLadderLeadMapOk()) TH3BaseLadderLeadMapCalib((int)dparam);
+                const double _cp = TH3BaseLadderLeadPriceAtY((int)dparam);
+                if(_cp > 0.0) TH3BaseLadderLeadCursor(_cp);
             }
+            else TH3BaseLadderLeadMapDrop();   // the next gesture recalibrates
+            static uint s_bxlProbeMs = 0;
+            const uint _nwMs = GetTickCount();
+            bool _gMoved = false;
             uint _gt0 = (uint)GetMicrosecondCount();
-            bool _gMoved = TH3BaseLadderGeometryMoved();
+            if(s_bxlProbeMs == 0 || _nwMs < s_bxlProbeMs || _nwMs - s_bxlProbeMs >= 250)
+            {
+                s_bxlProbeMs = _nwMs;
+                _gMoved = TH3BaseLadderGeometryMoved();   // the net, 4/s
+            }
             uint _gt1 = (uint)GetMicrosecondCount();
             // P-PERF-205: a lead is a frame the hand can see even when the terminal
             // has published nothing new — that is the whole point of it.
