@@ -4691,21 +4691,58 @@ void TH3BaseEditorOnDrag()
     _fLock = CompatUsNow() - _fT0;
     double a = ObjectGetDouble(0, TH3_BASE_EDITOR, OBJPROP_PRICE, 0);
     double b = ObjectGetDouble(0, TH3_BASE_EDITOR, OBJPROP_PRICE, 1);
+    datetime ta = (datetime)ObjectGetInteger(0, TH3_BASE_EDITOR, OBJPROP_TIME, 0);
+    datetime tb = (datetime)ObjectGetInteger(0, TH3_BASE_EDITOR, OBJPROP_TIME, 1);
     bool magnetSettled = TH3BaseBandMagnetSettle();
     if(magnetSettled)
     {
         a = ObjectGetDouble(0, TH3_BASE_EDITOR, OBJPROP_PRICE, 0);
         b = ObjectGetDouble(0, TH3_BASE_EDITOR, OBJPROP_PRICE, 1);
+        ta = (datetime)ObjectGetInteger(0, TH3_BASE_EDITOR, OBJPROP_TIME, 0);
+        tb = (datetime)ObjectGetInteger(0, TH3_BASE_EDITOR, OBJPROP_TIME, 1);
     }
     double pip = GetCachedPipSize();
     if(pip <= 0) pip = Point;
     double bpips = TH3BasePipsFromPrices(a, b, pip);
     _fRead = CompatUsNow() - _fT0 - _fLock;
     if(bpips <= 0) return;
-    if(!magnetSettled && MathAbs(bpips - g_th3BaseRangePips) < 0.5) return;   // dust
-    g_th3BaseRangePips = bpips;
+    //=========================================================================
+    // P-PERF-199 (2026-11-23) — THE BOX MOVES IN TWO WAYS, AND ONLY ONE WAS
+    // WATCHED.
+    //
+    // Reported, again, after the paint fix: «زدم درست نشده». MEASURED on the
+    // live chart (TH3_FOCUS_XAUUSDb_15, 03:46):
+    //   [BDEV] id=10 gap=93 ind=3 ui=0 strip=0 frame=0 asked=0
+    // i.e. the terminal spoke OBJECT_DRAG (id=10) on TH3_BaseEditor, and the
+    // event asked for NO frame at all. This `return` is why: the dust test
+    // compares the box's HEIGHT (`bpips`) with the saved number, so a gesture
+    // that SLIDES the box (both anchors move, the height does not) was filed as
+    // dust and the ladder was never re-rendered. `TH3BaseLadderRender` builds
+    // every rung from `centre = (top+bot)/2`, so the bands stayed where the box
+    // used to be and only caught up on the next tick after the release — the
+    // reported delay, verbatim: the zones are the ladder, and the ladder was
+    // waiting for a number that a move never changes.
+    //
+    // The move stream is not a second chance here: on this terminal a native
+    // object drag publishes OBJECT_DRAG alone (`s_bandDragLockHeld` never went
+    // live, so no [BDR] step witness and no `[P-TH3-BAND-07] live` line was
+    // written during that gesture). OBJECT_DRAG IS the drag's cadence on MT5,
+    // so this handler must answer it for BOTH gestures:
+    //   * a resize (height changed >= half a pip)  -> save the number, re-step;
+    //   * a move   (anchors changed at all)        -> re-step, save nothing.
+    // The geometry half is read against the anchors the LAST RENDER consumed
+    // (TH3Tool_BandLadder's own memo), so a still frame still costs a compare.
+    //=========================================================================
+    const bool pipsMoved = (MathAbs(bpips - g_th3BaseRangePips) >= 0.5);
+    const bool geoMoved  = (ta != s_th3BxlT1 || tb != s_th3BxlT2 ||
+                            a  != s_th3BxlP1 || b  != s_th3BxlP2);
+    if(!magnetSettled && !pipsMoved && !geoMoved) return;   // dust
+    TH3BaseLadderHandTouch();   // P-PERF-200: the box is moving — the render owns its frame
+    if(pipsMoved) g_th3BaseRangePips = bpips;
     uint _fS = CompatUsNow();
-    RuntimeSettingsSaveOverridesThrottled();   // OV_PBP now
+    // P-PERF-199: a MOVE changes no number, so it saves none — the height row
+    // (`OV_PBP`) is only written by a gesture that actually resized the box.
+    if(pipsMoved) RuntimeSettingsSaveOverridesThrottled();
     _fSave = CompatUsNow() - _fS;
     _fS = CompatUsNow();
     TH3BaseLadderRender();   // P-TH3-BAND-04: rungs follow the live anchors
@@ -5126,9 +5163,25 @@ void OnABCDMouseEvent(int id, long lparam, double dparam, string sparam) {
             DragFrameSettle();   // P-PERF-197b: pay the frame the budget deferred
         }
         // P-TH3-BAND-07 (ported from MT4): the ladder follows the HAND, not the
-        // release. Four property reads + four compares per held move, and only
-        // while the button is down; the render's memo keeps a still box free.
-        if(leftButtonDown && !TH3SessionActive() && !TH3BaseMarkArmed())
+        // release. Four property reads + four compares per move; the render's memo
+        // keeps a still box free.
+        //
+        // P-PERF-200 (2026-11-23) — `leftButtonDown` IS GONE FROM THIS GATE.
+        //
+        // It was the MT4 shape, where a held object drag keeps reporting the
+        // button. MEASURED on this terminal (the user's own chart): during a drag
+        // of the box the move stream never reported the button down (`[BDR]` was
+        // never written, the band's lock never latched, so `[BDEV]` only ever saw
+        // `id=10` — the terminal's own, sparse OBJECT_DRAG). A gate MT5 never
+        // satisfies is not a gate, it is a dead branch: the box moved, the ladder
+        // did not, and the zones trailed the hand exactly as reported.
+        //
+        // The question this branch actually needs answered is "did the box's live
+        // anchors change", and `TH3BaseLadderGeometryMoved` asks it in four reads
+        // — with the latch that makes the render own its frame for the gesture
+        // (P-PERF-200 in TH3Tool_BandLadder). A resting chart still pays four
+        // compares per move and nothing else.
+        if(!TH3SessionActive() && !TH3BaseMarkArmed() && !IsIndicatorHidden())
         {
             // P-FOCUS (TEMPORARY, remove with the step-b lag fix): the step the
             // hand actually feels. MT5 speaks OBJECT_DRAG only every 0.6-1.6 s

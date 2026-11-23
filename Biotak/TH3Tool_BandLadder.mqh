@@ -99,6 +99,44 @@ void TH3BaseLadderWitness(const string line)
    { s_bxlFlushMs = bxlNowMs; FileFlush(h); }
 }
 
+//=============================================================================
+// P-PERF-200 (2026-11-23) — A HAND IS ON THE BOX, AND NEITHER CHANNEL SAYS SO
+// IN SO MANY WORDS.
+//
+// The report, from the beginning and after every paint fix: «مال متاترید 4 خیلی
+// سریع هستش», i.e. the same box drag that is smooth on MT4 trails on MT5. The two
+// trees differ in exactly one thing here: which event carries the drag.
+//   MT4 : OBJECT_DRAG continuously while the box is held (the shared comment at
+//         P-TH3-PB-DRAG-LOCK says so) — the ladder is re-stepped per event.
+//   MT5 : the terminal speaks OBJECT_DRAG on its own schedule (MEASURED: `[BDEV]
+//         gap=93` on the live XAUUSDb chart) and the move stream does NOT report
+//         the left button during a native object drag (`[BDR]` never ran, the
+//         band's lock never latched). So "while the button is down" — the gate
+//         the follow below was written with — is a condition MT5 never satisfies
+//         for this gesture, and the ladder simply stopped following the box.
+//
+// So the question is not "is the button down" but "is the box MOVING right now",
+// and MT5 answers that one directly: the box's live anchors change. This latch is
+// that answer turned into a window: any pass that sees the anchors move stamps
+// the clock, and for TH3_BXL_HAND_MS afterwards the ladder's frame owner treats
+// the family as being held (machine-paced frames instead of the 100 ms tick gate,
+// P-PERF-193/197). It needs no acquire, no release and no bookkeeping to leak: a
+// window that is not re-stamped expires by itself, which is exactly what a drag
+// that ended somewhere else (a release we never heard) must look like.
+//=============================================================================
+#define TH3_BXL_HAND_MS 400     // ms a moving box still counts as a held gesture
+uint s_th3BxlHandMs = 0;       // last time the box's anchors CHANGED (0 = never)
+
+void TH3BaseLadderHandTouch() { s_th3BxlHandMs = GetTickCount(); }
+
+bool TH3BaseLadderHandLive()
+{
+   if(s_th3BxlHandMs == 0) return false;
+   const uint now = GetTickCount();
+   if(now < s_th3BxlHandMs) return true;                 // wrap-safe
+   return (now - s_th3BxlHandMs) <= TH3_BXL_HAND_MS;
+}
+
 // Did the hand move the box since the ladder was last rendered? The band's LIVE
 // anchors are the truth (never the saved number: while a drag runs the number is
 // still the old one until the release). A missing band answers false — the
@@ -113,6 +151,10 @@ bool TH3BaseLadderGeometryMoved()
    bool moved = (t1 != s_th3BxlT1 || t2 != s_th3BxlT2 || p1 != s_th3BxlP1 || p2 != s_th3BxlP2);
    if(moved)
    {
+      // P-PERF-200: THE BOX IS MOVING — say so once, for every reader (this is
+      // the probe both the move stream and the OBJECT_DRAG body ask, and the
+      // latch is what makes the render's frame owner treat the family as held).
+      TH3BaseLadderHandTouch();
       uint now = GetTickCount();
       if(s_th3BxlWitMs == 0 || now < s_th3BxlWitMs || now - s_th3BxlWitMs >= 500)
       {
@@ -500,7 +542,9 @@ void TH3BaseLadderRender()
    // P-PERF-197: reported, then budgeted — the pass says what it cost and the
    // owner decides whether the hand has earned another frame yet.
    DragFrameBudgetNote(((uint)GetMicrosecondCount() - _passT0) / 1000);
-   if(TH3LadderGestureLive()) DragFrameRedrawBudgeted();
+   // P-PERF-200: a MOVING BOX is a held gesture on MT5 even when no button bit
+   // and no view lock ever said so (see the latch at the top of this file).
+   if(TH3LadderGestureLive() || TH3BaseLadderHandLive()) DragFrameRedrawBudgeted();
    else ThrottledChartRedraw();
 }
 
