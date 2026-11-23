@@ -5138,7 +5138,6 @@ void CustomPriceDragFrame(const bool force)
     uint nowMs = GetTickCount();
     bool ranFrame = (force || nowMs - g_lastDragRedrawTime > DRAG_REDRAW_THROTTLE_MS);
     uint t0 = nowMs;
-    const ulong passT0 = GetMicrosecondCount();
     if(ranFrame)
     {
         // P-UI-53: re-assert the view lock on the same budget (read-guarded: three
@@ -5173,7 +5172,10 @@ void CustomPriceDragFrame(const bool force)
         //=========================================================================
         if(!IsIndicatorHidden())
         {
-            DragFrameBudgetNote((uint)((GetMicrosecondCount() - passT0) / 1000));
+            // P-PERF-202: no note here — on MT5 this pass's paint is deferred to
+            // CompatFrameEnd, so a note taken here measures writes only and pins
+            // the budget at its floor. The entry feeds the whole paid frame
+            // (DragFrameBudgetFrame), paint included.
             if(force) DragFrameRedraw();          // the gesture's last pixel: now, unthrottled
             else      DragFrameRedrawBudgeted();  // the machine's cadence, debt on refusal
         }

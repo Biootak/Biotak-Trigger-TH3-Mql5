@@ -1269,6 +1269,67 @@ int  DragFramePaintCount() { return s_dfrPaints; }
 void DragFramePaintReset() { s_dfrPaints = 0; }
 
 //+------------------------------------------------------------------+
+//| P-PERF-202 (2026-11-23) — THE BUDGET'S INPUT, MEASURED WHERE THE   |
+//| PAINT LANDS. Derived from the code, not from the old reports:     |
+//|                                                                  |
+//| P-PERF-197's premise ("pass cost already contains the paint it    |
+//| triggered") is FALSE on MT5. R-POINTER-FRAME (MQL5Compat) turns   |
+//| every ChartRedraw inside a chart event into a FLAG; the one real  |
+//| paint runs in CompatFrameEnd, AFTER the render that asked for it  |
+//| has returned. So the notes the renders took (TH3Tool_BandLadder,  |
+//| CustomPriceDragFrame) measured their object writes only (~1 ms),  |
+//| the smoothed cost never saw the terminal's full-chart paint, and  |
+//| the budget sat at its 16 ms floor: ~60 full-chart paints a second |
+//| asked for on a chart whose paint costs tens of ms. The paints     |
+//| queue, every later event waits behind them (the measured 578 ms   |
+//| mouse gaps), and the ladder's pixels arrive in jumps behind the   |
+//| hand — «موقع جابجایی زون ها با تاخیر جابجا میشه».                  |
+//|                                                                  |
+//| The entry alone knows the whole truth: `p4tot` brackets every     |
+//| writer AND CompatFrameEnd's paint, and `p4fr > 0` says this event |
+//| really paid a frame. One feed per paid frame, here, replaces the  |
+//| two write-only notes. The budget then paces the gesture at twice  |
+//| the machine's real frame cost: half the duty to painting, half to |
+//| our writes, and the frame that lands is the current one.          |
+//|                                                                  |
+//| The witness is this fix's own report (the user's order: derive it |
+//| from the code and add a report): once a second while frames are   |
+//| paid, `gapMax` is the interval the hand actually gets between two |
+//| painted frames — the number the complaint is about.               |
+//|                                                                  |
+//| REALTIME IS UNTOUCHED: this owner only feeds the GESTURE budget.  |
+//| The tick path, ThrottledChartRedraw and CompatFrameEnd keep their |
+//| own cadence; a refused gesture frame is still owed and paid by    |
+//| DragFrameSettle on the release edge.                              |
+//+------------------------------------------------------------------+
+void DragFrameBudgetFrame(const uint eventMs, const int eventId)
+{
+    DragFrameBudgetNote(eventMs);
+    static uint s_pfN = 0, s_pfSum = 0, s_pfMax = 0;
+    static uint s_pfGate = 0, s_pfPrev = 0, s_pfGap = 0;
+    const uint pfNow = GetTickCount();
+    if(s_pfPrev != 0)
+    {
+        const uint g = pfNow - s_pfPrev;
+        if(g > s_pfGap) s_pfGap = g;
+    }
+    s_pfPrev = pfNow;
+    s_pfN++; s_pfSum += eventMs;
+    if(eventMs > s_pfMax) s_pfMax = eventMs;
+    if(s_pfGate == 0) s_pfGate = pfNow;
+    if(pfNow - s_pfGate >= 1000 && s_pfN > 0)
+    {
+        FocusLog("[P-PERF-202] frames=" + IntegerToString((int)s_pfN) +
+                 " avgMs=" + IntegerToString((int)(s_pfSum / s_pfN)) +
+                 " maxMs=" + IntegerToString((int)s_pfMax) +
+                 " gapMax=" + IntegerToString((int)s_pfGap) +
+                 " budget=" + IntegerToString((int)DragFrameBudgetMs()) +
+                 " id=" + IntegerToString(eventId));
+        s_pfGate = pfNow; s_pfN = 0; s_pfSum = 0; s_pfMax = 0; s_pfGap = 0;
+    }
+}
+
+//+------------------------------------------------------------------+
 //| P-PERF-24: DISCRETE ACTION PAINT (toggle / key / one row press)  |
 //|                                                                  |
 //| ThrottledChartRedraw() is the right owner for the TICK path - it  |

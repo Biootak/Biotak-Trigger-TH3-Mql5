@@ -821,6 +821,14 @@ void OnChartEvent(const int id,
                " asked=" + IntegerToString(p4fr));
    }
    uint p4tot = p4a + p4b + p4c + p4e;
+   // P-PERF-202 (2026-11-23): THE DRAG BUDGET'S ONE TRUE INPUT. p4fr > 0 means this
+   // event paid its owed frame inside CompatFrameEnd, and p4tot brackets every
+   // writer PLUS that paint — the whole machine cost of one delivered frame. The
+   // renders' old self-notes measured writes only (the paint is deferred on MT5),
+   // which pinned the gesture budget at its 16 ms floor and queued ~60 full-chart
+   // paints a second: the backlog behind «زون ها با تاخیر جابجا میشه». One feed per
+   // paid frame, plus this fix's own 1 Hz witness ([P-PERF-202] in TH3_FOCUS_*).
+   if(p4fr > 0) DragFrameBudgetFrame(p4tot, id);
    if(p4tot >= P_P4_EVENT_WARN_MS)
       P4ReportSlow("chart event " + P4EventName(id) + "(id=" + IntegerToString(id) + ") [indicator=" +
                P4MsTag(p4a) + " ui=" + P4MsTag(p4b) + " strip=" + P4MsTag(p4s) + " settle=" + P4MsTag(p4c) +

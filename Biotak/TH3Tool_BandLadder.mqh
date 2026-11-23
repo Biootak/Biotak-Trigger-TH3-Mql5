@@ -70,6 +70,15 @@ string s_th3BxlInk = "";   // P-TH3-BAND-07: the ink half alone — unchanged in
 // render, and a hand drags at ~100 events a second).
 datetime s_th3BxlT1 = 0, s_th3BxlT2 = 0;
 double   s_th3BxlP1 = 0.0, s_th3BxlP2 = 0.0;
+// P-PERF-202 (2026-11-23): the STRING half of the memo. A slide gesture (both
+// anchors move, the height does not) re-wrote 18 identical LEVELTEXT captions
+// plus the box caption on every step — string writes the terminal must re-parse
+// and re-blit. One compare per rung skips them; a born rung or an ink change
+// (the label row is part of the ink key) forces the write, so a rebuilt or
+// re-shown family never wears a stale or bare caption.
+string s_th3BxlTxt[2 * TH3_BXL_SIDE + 1];
+string s_th3BxlCapTxt = "";
+bool   s_th3BxlMidSwept = false;   // the even-rung band sweep already ran under THIS ink
 
 // P-TH3-BAND-07 — THE WITNESS NO BUILD SWITCH CAN COMPILE AWAY (P-UI-230-W's shape,
 // `ZBWitness`). `DrawStripDiagEmit` is a NOP in a shipped build (P-PERF-181), so the
@@ -243,6 +252,9 @@ void TH3BaseLadderSweep()
    s_th3BxlT1 = 0; s_th3BxlT2 = 0;         // ...and the probe has no anchors to compare
    s_th3BxlP1 = 0.0; s_th3BxlP2 = 0.0;
    s_th3BxlCapUntil = 0;                   // P-TH3-BAND-08: the caption died with the family
+   for(int k = 0; k < 2 * TH3_BXL_SIDE + 1; k++) s_th3BxlTxt[k] = "";   // P-PERF-202
+   s_th3BxlCapTxt = "";
+   s_th3BxlMidSwept = false;
 }
 
 // P-TH3-BAND-08 — THE CAPTION'S VISIT, ON THE CLOCK BOTH ENTRIES ALREADY RUN.
@@ -272,10 +284,11 @@ bool TH3LadderGestureLive();
 
 void TH3BaseLadderRender()
 {
-   // P-PERF-197: the pass measures ITSELF so the frame budget can be the machine's
-   // (see DragFrameBudgetNote). One read pair per pass, and a pass that returns at
-   // the memo below never reaches the note.
-   uint _passT0 = (uint)GetMicrosecondCount();
+   // P-PERF-202: the pass no longer prices itself for the frame budget. On MT5 the
+   // paint it asks for is DEFERRED to the event's end (R-POINTER-FRAME), so a note
+   // taken here measured writes only and pinned the budget at its 16 ms floor.
+   // The entry feeds the budget the whole frame-owning event, paint included
+   // (DragFrameBudgetFrame in UtilityFunctions).
    // The F mute owns the chart (P-UI-160b): its walk masks this family, and a
    // render underneath it would re-create what the mute swept.
    if(IsIndicatorHidden()) return;
@@ -325,6 +338,7 @@ void TH3BaseLadderRender()
    // objects already carry them, so the OUTPUT is byte-identical and the pass is
    // ~110 terminal calls cheaper, which is what lets a drag pay a frame per step.
    bool inkSame = (familyAlive && ink == s_th3BxlInk);
+   if(ink != s_th3BxlInk) s_th3BxlMidSwept = false;   // P-PERF-202: a re-ink may band the mid rungs again
 
    int   digits  = GetCachedDigits();
    color lineInk = TH3InkForChart(inpTH3Color);
@@ -378,8 +392,15 @@ void TH3BaseLadderRender()
       {
          // An older build banded every rung: the mid rung sweeps its own
          // family, so the chart matches the law and not the previous frame.
-         string midBand = TH3BaseLadderName("Z_", k);
-         if(ObjectFind(0, midBand) >= 0) DeleteZone(midBand);
+         // P-PERF-202: ONE sweep per ink, not one ObjectFind per even rung per
+         // changed pass — on MT5 ObjectFind is a SYNCHRONOUS drain of the whole
+         // enqueued write queue (MT5ObjMemo's header), so nine probes per step
+         // were nine queue round-trips inside the gesture the hand feels.
+         if(!s_th3BxlMidSwept)
+         {
+            string midBand = TH3BaseLadderName("Z_", k);
+            if(ObjectFind(0, midBand) >= 0) DeleteZone(midBand);
+         }
       }
 
 #ifdef __MQL5__
@@ -425,13 +446,19 @@ void TH3BaseLadderRender()
          ObjectSetInteger(0, ln, OBJPROP_STYLE, rungStyle);
          ObjectSetInteger(0, ln, OBJPROP_LEVELSTYLE, rungStyle);
       }
-      if(inpTH3LabelPosition != TH3_LABEL_HIDDEN)
+      // P-PERF-202: a slide re-wrote 18 identical LEVELTEXT strings per step. The
+      // memo skips the write; a born rung or an ink change (the label row is part
+      // of the ink) forces it, so nothing shows a stale or bare caption.
+      if(inpTH3LabelPosition != TH3_LABEL_HIDDEN &&
+         (born || !inkSame || txt != s_th3BxlTxt[k + TH3_BXL_SIDE]))
          ObjectSetString(0, ln, OBJPROP_LEVELTEXT, 0, txt);
+      s_th3BxlTxt[k + TH3_BXL_SIDE] = txt;
 #ifdef __MQL5__
       s_bxProfRungUs += (uint)GetMicrosecondCount() - _bp2;
 #endif
       rungN++;
    }
+   s_th3BxlMidSwept = true;   // P-PERF-202: the mid-rung sweep ran under this ink
 
    // The box's own caption: the two numbers the whole ladder is built from, on
    // the object the user drags (so a resize reads its own consequence).
@@ -470,8 +497,13 @@ void TH3BaseLadderRender()
       if(labHere)
       {
          ObjectSetInteger(0, lab, OBJPROP_ANCHOR, ANCHOR_RIGHT_LOWER);
-         ObjectSetString(0, lab, OBJPROP_TEXT,
-                         StringFormat("P=%.1fp  S=%.1fp", box / pip, step / pip));
+         // P-PERF-202: a slide re-wrote the same P=/S= string every step; the memo
+         // skips the write when the caption is byte-identical (a new label object
+         // always writes, so a restored chart heals).
+         string capTxt = StringFormat("P=%.1fp  S=%.1fp", box / pip, step / pip);
+         if(!labHere || capTxt != s_th3BxlCapTxt)
+            ObjectSetString(0, lab, OBJPROP_TEXT, capTxt);
+         s_th3BxlCapTxt = capTxt;
          s_th3BxlCapUntil = GetTickCount() + TH3_BXL_CAPTION_MS;
       }
       else
@@ -539,9 +571,12 @@ void TH3BaseLadderRender()
    // coalescer, never the tick throttle - and this surface was left on the tick
    // throttle. On MT5 a `DragFrameRedraw` inside a chart event is a flag (R-POINTER-
    // FRAME), so the gesture still pays exactly ONE paint per applied batch.
-   // P-PERF-197: reported, then budgeted — the pass says what it cost and the
-   // owner decides whether the hand has earned another frame yet.
-   DragFrameBudgetNote(((uint)GetMicrosecondCount() - _passT0) / 1000);
+   // P-PERF-202: no self-note here — on MT5 the frame this pass asks for is painted
+   // at the EVENT's end (R-POINTER-FRAME), so a note taken here measured writes only
+   // and pinned the budget at its 16 ms floor (~60 full-chart paints/s asked for on
+   // a chart whose paint costs tens of ms -> queue backlog -> the zones jump behind
+   // the hand). The entry feeds the budget the whole paid frame, paint included:
+   // DragFrameBudgetFrame in UtilityFunctions.
    // P-PERF-200: a MOVING BOX is a held gesture on MT5 even when no button bit
    // and no view lock ever said so (see the latch at the top of this file).
    if(TH3LadderGestureLive() || TH3BaseLadderHandLive()) DragFrameRedrawBudgeted();

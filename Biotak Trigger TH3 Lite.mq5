@@ -343,6 +343,9 @@ void OnChartEvent(const int id,
    // garbage on every MOUSE_MOVE while P4ReportSlow would stay silent under
    // budget. Total first, message only when it prints; identical log lines.
    uint p4tot = p4a + p4c;
+   // P-PERF-202: the drag budget's one true input — the whole paid frame, paint
+   // included (see the full note in "Biotak Trigger TH3.mq5").
+   if(p4fr > 0) DragFrameBudgetFrame(p4tot, id);
    if(p4tot >= P_P4_EVENT_WARN_MS)
       P4ReportSlow("chart event " + P4EventName(id) + "(id=" + IntegerToString(id) + ")" +
                    " [indicator=" + P4MsTag(p4a) + " settle=" + P4MsTag(p4c) +
