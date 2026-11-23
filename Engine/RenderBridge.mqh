@@ -1093,6 +1093,11 @@ void RBridgePump(const bool hidden,const bool linesVisible,const bool zonesVisib
 #endif
    if(hidden) return;      // content paints are pointless while the family is masked off
    REnginePaint();         // frameKey-guarded: a settled chart costs two chart reads
+   // P-PANP (TEMPORARY 2026-11-23): ride/raster counts + per-family raster cost.
+   // Remove this pair with the lag fix.
+   RPanProbeLine="";
+   REnginePanProbeEmit();
+   if(RPanProbeLine!="") DrawStripDiagEmit(RPanProbeLine);
    // P-ZN-DIAG (2026-11-20) — THE CANVAS ANSWERS ITSELF.
    //
    // MEASURED on the user's own screen (XAUUSDb M5, 14:18): the ring paints and
@@ -1130,7 +1135,17 @@ void RBridgePump(const bool hidden,const bool linesVisible,const bool zonesVisib
             if(g_engFg[i] != 0) inkFg++;
          }
 #endif
-         const string pw = IntegerToString(g_engReady ? 1 : 0) + "|" +
+         // P-PERF-194 (2026-11-23) — THE CHANGE GUARD WAS DEFEATED BY ITS OWN
+         // COUNTERS. `skips=`/`noops=` are MONOTONIC counters: they differ on every
+         // single pump, so `pw != s_pumpWit` was true on every pass and this
+         // "change-guarded, one line per 500 ms" witness printed unconditionally,
+         // for ever — MEASURED as 403 lines in one minute against 211 for a probe
+         // that prints once a second. Two charts did that twice over, and each
+         // line's own `FileFlush` (see P-PERF-194 at DrawStripDiagEmit) synced the
+         // disk from the chart thread. The counters are still printed, they are
+         // simply no longer part of the FINGERPRINT: `pf` is what has to differ for
+         // a line to be worth emitting, and the counters ride along on it.
+         const string pf = IntegerToString(g_engReady ? 1 : 0) + "|" +
                            IntegerToString(g_engW) + "x" + IntegerToString(g_engH) +
                            " hid=" + IntegerToString(hidden ? 1 : 0) +
                            " mask=" + IntegerToString(g_rbrLineShow ? 1 : 0) +
@@ -1149,8 +1164,6 @@ void RBridgePump(const bool hidden,const bool linesVisible,const bool zonesVisib
                            " pres=" + IntegerToString(g_rUnderPresented) + ":" + IntegerToString(g_rSceneVer) +
                                      "," + IntegerToString(g_rZonesPresented) + ":" + IntegerToString(g_rZonesVer) +
                                      "," + IntegerToString(g_rTextsPresented) + ":" + IntegerToString(g_rTextsVer) +
-                           " skips=" + IntegerToString(g_rSkips) +
-                           " noops=" + IntegerToString(g_rNoops) +
                            " zshow=" + IntegerToString(g_rbrZoneShow ? 1 : 0) +
                            " zflag=" + IntegerToString(g_showMidZones ? 1 : 0) +
                            " lflag=" + IntegerToString(g_linesVisible ? 1 : 0) +
@@ -1167,7 +1180,13 @@ void RBridgePump(const bool hidden,const bool linesVisible,const bool zonesVisib
                                      " lo=" + DoubleToString(g_lowestLow, (int)2) +
                                      " hi=" + DoubleToString(g_highestHigh, (int)2) + "]" +
                            " load[" + g_rsLoadWit + "]";
-         if(pw != s_pumpWit) { s_pumpWit = pw; DrawStripDiagEmit("[P-ZN-DIAG] " + pw); }
+         if(pf != s_pumpWit)
+         {
+            s_pumpWit = pf;
+            DrawStripDiagEmit("[P-ZN-DIAG] " + pf +
+                              " skips=" + IntegerToString(g_rSkips) +
+                              " noops=" + IntegerToString(g_rNoops));
+         }
       }
    }
 }

@@ -4820,6 +4820,22 @@ double   s_th3LiveP     = 0.0;
 uint     s_th3LiveMs    = 0;    // ~50 fps floor (a drag event can be heavy)
 bool     s_th3DragLockHeld = false;  // the gesture's ChartViewLock claim
 
+// P-PERF-193 (2026-11-23) - IS A HAND HOLDING THIS FAMILY RIGHT NOW?
+//
+// One question, asked by the ladder's own frame owner (TH3Tool_BandLadder). Three
+// answers are all "yes", because all three are the same fact one layer apart: the
+// B box's native anchor drag (P-TH3-PB-DRAG-LOCK's latch), a pattern point's live
+// drag (P-TH3-LIVE-DRAG's latch), and ANY native object drag the terminal is
+// running through our objects (the strip's own witness, whose 400 ms window is the
+// silence it tolerates between two drag events). While any of them is true the
+// pass paints EVERY applied batch instead of waiting out the 100 ms tick throttle.
+bool TH3LadderGestureLive()
+{
+    if(s_bandDragLockHeld) return true;
+    if(s_th3LivePoint != "") return true;
+    return DrawStripDragLive();
+}
+
 // The re-derive both the heartbeat (snap=true) and the live move stream
 // (snap=false) run — the old OBJ_DRAG branch body, verbatim.
 void TH3PointDragApply(string sparam, bool snap)

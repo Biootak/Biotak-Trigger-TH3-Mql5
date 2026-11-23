@@ -89,7 +89,14 @@ void TH3BaseLadderWitness(const string line)
                    FILE_WRITE | FILE_TXT | FILE_ANSI | FILE_SHARE_READ);
    if(h == INVALID_HANDLE) return;
    FileWrite(h, line);
-   FileFlush(h);
+   // P-PERF-194 (2026-11-23) — same rule as ZBWitness: a per-line `FileFlush` is a
+   // synchronous disk round-trip, and this one rides the B-box resize itself (its
+   // caller is TH3BaseLadderGeometryMoved, reached from every held MOUSE_MOVE of the
+   // drag). Rate-bounded to one sync a second; every line still lands.
+   static uint s_bxlFlushMs = 0;
+   const uint bxlNowMs = GetTickCount();
+   if(s_bxlFlushMs == 0 || bxlNowMs < s_bxlFlushMs || bxlNowMs - s_bxlFlushMs >= 1000)
+   { s_bxlFlushMs = bxlNowMs; FileFlush(h); }
 }
 
 // Did the hand move the box since the ladder was last rendered? The band's LIVE
@@ -215,6 +222,12 @@ void TH3BaseLadderCaptionSweep()
 #ifdef __MQL5__
 uint s_bxProfBandUs=0, s_bxProfRungUs=0, s_bxProfCapUs=0, s_bxProfN=0;
 #endif
+// P-PERF-193 (2026-11-23) - IS A HAND HOLDING THIS FAMILY RIGHT NOW?
+// Defined in TH3Tool.mqh: the two latches it reads (the band's own anchor drag and
+// a pattern point's live drag) are declared BELOW this include, and the strip's
+// witness (DrawStripDragLive) belongs to DrawStrip.mqh, which is included above.
+bool TH3LadderGestureLive();
+
 void TH3BaseLadderRender()
 {
    // The F mute owns the chart (P-UI-160b): its walk masks this family, and a
@@ -463,7 +476,25 @@ void TH3BaseLadderRender()
 #endif
    // P-DRAW-127's law, on this surface: the pass that CHANGED the ladder owns
    // its frame. A still frame returns above and pays nothing.
-   ThrottledChartRedraw();
+   //
+   // P-PERF-193 (2026-11-23) - A LIVE GESTURE OWNS ITS OWN FRAME, AND THE 100 ms
+   // TICK THROTTLE WAS HOLDING IT BACK.
+   //
+   // The report: «موقع جابجایی زون‌ها با تاخیر جابجا میشه». MEASURED on the live
+   // XAUUSDb,M1 chart (one drag of the B box, 00:59:28..00:59:42):
+   //   [mvus-avg] n=29 tot=11 ind=11 abcd=8 gmax=578
+   // i.e. ~30 hand steps a second arrived, every one of them applied the ladder's
+   // geometry in ~1 ms ([BXP] step avg=1ms) - and the chart was then repainted at
+   // most TEN times a second, because `ThrottledChartRedraw` is
+   // `CHART_REDRAW_THROTTLE_MS` = 100 ms. The box itself is the TERMINAL's to draw
+   // and it moves at the full rate, so the ladder visibly trailed the hand by up to
+   // 100 ms. That is exactly the defect P-UI-75b fixed for the panel card («the
+   // card visibly jumped behind the cursor») - the drag's own window is the
+   // coalescer, never the tick throttle - and this surface was left on the tick
+   // throttle. On MT5 a `DragFrameRedraw` inside a chart event is a flag (R-POINTER-
+   // FRAME), so the gesture still pays exactly ONE paint per applied batch.
+   if(TH3LadderGestureLive()) DragFrameRedraw();
+   else ThrottledChartRedraw();
 }
 
 #endif // TH3_TOOL_BANDLADDER_MQH

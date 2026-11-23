@@ -2146,6 +2146,14 @@ static bool s_cfInEvent = false;   // a chart event owns the frame
 static bool s_cfOwed    = false;   // ...and someone asked for it
 static int  s_cfAsked   = 0;       // how many owners asked (the ledger's N)
 static int  s_cfWorst   = 0;       // worst N since the last read
+// P-PANP (TEMPORARY, 2026-11-23): the terminal's own frame, timed. The engine's
+// own numbers (Engine\RenderCore.mqh [PANP]) can only say what WE spend; this is
+// the one cost nobody had measured — what the terminal charges to paint a chart
+// carrying hundreds of objects and three full-chart bitmap layers.
+ulong g_ppRedrawUs=0; uint g_ppRedrawN=0;
+static ulong s_ppRedrawT0=0;
+void PPanProbeRedraw(const ulong t0){ s_ppRedrawT0=t0; }
+void PPanProbeRedrawDone(const ulong t1){ if(s_ppRedrawT0==0) return; g_ppRedrawUs+=t1-s_ppRedrawT0; g_ppRedrawN++; s_ppRedrawT0=0; }
 
 // Opens the scope. Called ONCE per OnChartEvent, before the first handler, on
 // the same line region as `g_inChartEvent = true` (P-PERF-34's scope).
@@ -2172,7 +2180,7 @@ int CompatFrameEnd()
    const int asked = s_cfAsked;
    s_cfAsked = 0;
    if(asked > s_cfWorst) s_cfWorst = asked;
-   if(s_cfOwed) { s_cfOwed = false; ChartRedraw(); }
+   if(s_cfOwed) { s_cfOwed = false; PPanProbeRedraw(GetMicrosecondCount()); ChartRedraw(); PPanProbeRedrawDone(GetMicrosecondCount()); }
    return asked;
 }
 

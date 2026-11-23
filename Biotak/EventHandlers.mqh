@@ -226,6 +226,11 @@ void CustomPriceMarkerSync()
 // the render's own answers, stashed by the face owner â€” and OUTSIDE the
 // custom-price mode the stash is a stale answer, so the red handles park (a
 // resurrected handle over a mode that no longer owns a ladder is the bug).
+// P-PERF-192: how often a VIEW-ONLY ride of the three circles may run. 30 ms is
+// two frames at 60 Hz — invisible on a 15-19 px disc — and a third of the cost
+// the per-event body paid while the hand panned the chart.
+#define HANDSET_VIEW_RIDE_MIN_MS 30
+
 void HandsetMarkersRide()
 {
     // P-PERF-157e (2026-10-29) â€” THE RIDE IS A RE-PROJECTION, NOT A HEARTBEAT.
@@ -275,6 +280,32 @@ void HandsetMarkersRide()
        rCreated == s_rCreated && rType == s_rType && rW == s_rW && rH == s_rH &&
        rMin == s_rMin && rMax == s_rMax && rCp == s_rCp && rA == s_rA && rB == s_rB)
        return;
+    // P-PERF-192 (2026-11-23) - THE VIEW MOVED, THE LATCH DID NOT: COALESCE.
+    //
+    // The guard above is one key for two different questions, and a PAN moves only
+    // the second one (rW/rH/rMin/rMax). MEASURED on the live MT5 chart while the
+    // hand dragged: `[mvus] hs=9..62 ms` per mouse move, i.e. THIS body owned the
+    // residual a pan prices - and it ran on EVERY move of the gesture, because the
+    // scale really had moved. The rest of the pan branch (EventHandlers' P-PERF-157
+    // CHART_CHANGE body) already accepts a 100 ms cadence and the terminal paints
+    // at its own rate, so re-projecting three 15-19 px circles sixty times a second
+    // bought nothing the eye can see: a price-anchored disc is never more than one
+    // frame behind. A LATCH change (reveal / mute / arm / a new custom price) is a
+    // different thing - it is the user's own answer and keeps its immediate pass -
+    // so the two are split here: latch first, unchanged and immediate; only the
+    // view-only ride is coalesced, and it is coalesced to ~30 ms (2 frames at 60 Hz,
+    // invisible on a disc, and a third of the cost of this body).
+    const bool latchSame =
+       (rHidden == s_rHidden && rLines == s_rLines && rArmed == s_rArmed &&
+        rCpArmed == s_rCpArmed && rCpShown == s_rCpShown && rS1Shown == s_rS1Shown &&
+        rCreated == s_rCreated && rType == s_rType);
+    if(s_rPrimed && latchSame)
+    {
+        static uint s_vRideMs = 0;
+        const uint vNow = GetTickCount();
+        if(s_vRideMs != 0 && vNow - s_vRideMs < HANDSET_VIEW_RIDE_MIN_MS) return;
+        s_vRideMs = vNow;
+    }
     s_rPrimed = true;  s_rHidden = rHidden;  s_rLines = rLines;   s_rArmed = rArmed;
     s_rCpArmed = rCpArmed; s_rCpShown = rCpShown; s_rS1Shown = rS1Shown;
     s_rCreated = rCreated; s_rType = rType;   s_rW = rW;         s_rH = rH;
@@ -7649,7 +7680,20 @@ void OnChartEventHandler(const int id, const long &lparam, const double &dparam,
     //  
     if(id == CHARTEVENT_CHART_CHANGE) {
         if(IsIndicatorHidden()) return;
+        // P-PANP (TEMPORARY, 2026-11-23): this call runs BEFORE the throttle gate
+        // and was the only unmeasured term in the 172 ms CHART_CHANGE the ledger
+        // could not name (its own breakdown read redraw=0 labels=0 leg=0 tail=47).
+        uint _ppHs = CompatUsNow();
         HandsetMarkersRide();   // P-UI-98d v2: the handles ride every layout change
+        _ppHs = CompatUsNow() - _ppHs;
+        { static uint _ppGate = 0, _ppSum = 0, _ppN = 0, _ppMax = 0;
+          _ppSum += _ppHs; _ppN++; if(_ppHs > _ppMax) _ppMax = _ppHs;
+          uint _ppNow = GetTickCount();
+          if(_ppGate == 0) _ppGate = _ppNow;
+          if(_ppNow - _ppGate >= 1000)
+          { Print("[CCP] hs avg=", (int)(_ppSum/_ppN/1000), "ms max=", (int)(_ppMax/1000),
+                  "ms n=", (int)_ppN);
+            _ppGate = _ppNow; _ppSum = 0; _ppN = 0; _ppMax = 0; } }
         static uint s_lastLayoutMs = 0;
         static int s_lastW = -1;
         static int s_lastH = -1;

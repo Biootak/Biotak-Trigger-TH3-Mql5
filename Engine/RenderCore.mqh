@@ -304,6 +304,56 @@ bool   g_rAnchorOk=false;
 int    g_rPanDy=0;
 int    g_rRides=0;
 
+//==================== P-PANP (TEMPORARY, 2026-11-23) ================
+// The lag on a chart that carries 286 ladder lines + 289 zones is the RASTER,
+// not the decision: the whole point of P-PERF-191 was to make a pan ride the
+// presented raster instead of re-deriving 7 million pixels. Whether the ride
+// actually fires, and which family eats a raster when it does not, cannot be
+// read from the outside — so this ledger splits the raster per family and
+// counts the reason every pass did NOT ride. Emitted at most once a second on
+// the diag channel; every counter resets after the line. REMOVE WITH THE FIX.
+ulong g_ppClearUs=0,g_ppLinesUs=0,g_ppZonesUs=0,g_ppSegsUs=0,g_ppTextUs=0;
+ulong g_ppResUs=0,g_ppRastUs=0,g_ppPresUs=0;
+uint  g_ppPaintN=0,g_ppRideN=0,g_ppRasterN=0,g_ppNoopN=0,g_ppSkipN=0,g_ppBuckN=0;
+uint  g_ppWhyAnchor=0,g_ppWhySpan=0,g_ppWhyDy=0,g_ppWhyDirty=0;
+static string RPanProbeLine="";   // the last built line; the bridge owns the channel
+void REnginePanProbeEmit()
+{
+   static uint s_gate=0;
+   const uint now=GetTickCount();
+   if(s_gate!=0 && now-s_gate<1000) return;
+   s_gate=now;
+   string s="[PANP] n="+IntegerToString((int)g_ppPaintN)+
+            " ride="+IntegerToString((int)g_ppRideN)+
+            " rast="+IntegerToString((int)g_ppRasterN)+
+            " noop="+IntegerToString((int)g_ppNoopN)+
+            " skip="+IntegerToString((int)g_ppSkipN)+
+            " buck="+IntegerToString((int)g_ppBuckN)+
+            " why[a="+IntegerToString((int)g_ppWhyAnchor)+
+            ",s="+IntegerToString((int)g_ppWhySpan)+
+            ",d="+IntegerToString((int)g_ppWhyDy)+
+            ",x="+IntegerToString((int)g_ppWhyDirty)+"]"+
+            " us[clr="+IntegerToString((int)g_ppClearUs/1000)+
+            ",ln="+IntegerToString((int)g_ppLinesUs/1000)+
+            ",zn="+IntegerToString((int)g_ppZonesUs/1000)+
+            ",sg="+IntegerToString((int)g_ppSegsUs/1000)+
+            ",tx="+IntegerToString((int)g_ppTextUs/1000)+
+            ",res="+IntegerToString((int)g_ppResUs/1000)+
+            ",rd="+IntegerToString((int)g_ppRedrawUs/1000)+"]"+
+            " redn="+IntegerToString((int)g_ppRedrawN)+
+            " buf="+IntegerToString(g_engW)+"x"+IntegerToString(g_engHB)+
+            " M="+IntegerToString(g_engM)+
+            " stg="+IntegerToString(ArraySize(g_rLines))+"/"+
+                    IntegerToString(ArraySize(g_rBands))+"/"+
+                    IntegerToString(ArraySize(g_rZones))+"/"+
+                    IntegerToString(ArraySize(g_rSegs));
+   g_ppPaintN=0; g_ppRideN=0; g_ppRasterN=0; g_ppNoopN=0; g_ppSkipN=0; g_ppBuckN=0;
+   g_ppWhyAnchor=0; g_ppWhySpan=0; g_ppWhyDy=0; g_ppWhyDirty=0;
+   g_ppClearUs=0; g_ppLinesUs=0; g_ppZonesUs=0; g_ppSegsUs=0; g_ppTextUs=0;
+   g_ppResUs=0; g_ppRastUs=0; g_ppPresUs=0; g_ppRedrawUs=0; g_ppRedrawN=0;
+   RPanProbeLine=s;
+}
+
 //==================== product paint hook (P-PATH-CANVAS) ============
 // The reference implementation (MQL5 "Chart Drawing Toolkit") keeps ONE
 // ObjectCreate in 37k lines and paints every drawing as pixels on a full-chart
@@ -762,7 +812,8 @@ bool REnginePaint()
    // the skip is defeated only when the SETTLE both owes and is allowed: the
    // bucket moved off the presented raster and the time axis has gone quiet
    if(key==g_rLastKey && !(bucketDiffers && !scrollingNow))
-   { g_rSkips++; return false; }
+   { g_rSkips++; g_ppSkipN++; return false; }
+   g_ppPaintN++;
 
    // A moved map (scroll/zoom) or a resize re-maps every pixel: every slot is
    // stale even when its content version did not move. A *raster* move is the
@@ -786,6 +837,7 @@ bool REnginePaint()
    // inside the margin. Then no pixel is re-derived: the three layers ride.
    bool panRide=false;
    int  panDy=0;
+   if(bucketDiffers) g_ppBuckN++;
    if(bucketDiffers && g_rAnchorOk && g_rAnchorK>0 && g_engH>1)
    {
       const double span0=(double)(g_engH-1)/g_rAnchorK;
@@ -796,8 +848,11 @@ bool REnginePaint()
          const int cand=(int)MathRound(d);
          if(MathAbs(d-(double)cand)<=0.5 && MathAbs(cand)<=g_engM)
          { panRide=true; panDy=cand; }
+         else g_ppWhyDy++;
       }
+      else g_ppWhySpan++;
    }
+   else if(bucketDiffers) g_ppWhyAnchor++;
    if(bucketDiffers && !panRide && !(scrollingNow && nearEnough))
    { g_rUnderPresented=-1; g_rTextsPresented=-1; g_rZonesPresented=-1; }
    // The time axis owns the FRONT slot (segments + time-anchored labels) and,
@@ -838,6 +893,7 @@ bool REnginePaint()
    if(panRide && (underDirty||frontDirty||zonesDirty))
    {
       // content moved under a translating map: one raster, at the current map
+      g_ppWhyDirty++;
       g_rUnderPresented=-1; g_rTextsPresented=-1; g_rZonesPresented=-1;
       underDirty=true; frontDirty=true; zonesDirty=true;
    }
@@ -852,7 +908,7 @@ bool REnginePaint()
          RPlatLayerRide(g_engObjZg,yOff);
          g_rPanDy=panDy;
          RPlatRedraw();
-         g_rRides++;
+         g_rRides++; g_ppRideN++;
       }
       else g_rNoops++;
       g_rPmn=pmn; g_rPmx=pmx; g_rHaveBucket=true;
@@ -866,33 +922,51 @@ bool REnginePaint()
       // time-axis step with no time-anchored family staged. Consume the key,
       // touch no buffer, ask the terminal for nothing.
       g_rLastKey=key; g_rLastHoverP=g_rHover; g_rLastDragP=g_rDragIdx;
-      g_rNoops++;
+      g_rNoops++; g_ppNoopN++;
       return true;
    }
-   double t0=RPlatNowMs();
+   g_ppRasterN++;
+   const ulong _ppT0=GetMicrosecondCount();
    if(underDirty)
    {
+      ulong _u=GetMicrosecondCount();
       RBufClear(g_engBg,g_engW*g_engHB,0);
+      g_ppClearUs+=GetMicrosecondCount()-_u;
+      _u=GetMicrosecondCount();
       RDrawBands();
       RDrawLines();
+      g_ppLinesUs+=GetMicrosecondCount()-_u;
    }
    if(zonesDirty)
    {
+      ulong _u=GetMicrosecondCount();
       RBufClear(g_engZg,g_engW*g_engHB,0);
+      g_ppClearUs+=GetMicrosecondCount()-_u;
+      _u=GetMicrosecondCount();
       RDrawPatBands();   // P-TH3-ZONE-07: the pattern fills, behind the candles
       RDrawZones();
+      g_ppZonesUs+=GetMicrosecondCount()-_u;
    }
    if(frontDirty)
    {
+      ulong _u=GetMicrosecondCount();
       RBufClear(g_engFg,g_engW*g_engHB,0);
+      g_ppClearUs+=GetMicrosecondCount()-_u;
+      _u=GetMicrosecondCount();
       RDrawSegs();
       RDrawPatDots();    // the MP markers over their own bounds
+      g_ppSegsUs+=GetMicrosecondCount()-_u;
+      _u=GetMicrosecondCount();
       RDrawTexts();
       if(g_rPaintHook!=NULL) g_rPaintHook.RPaintExt(g_engFg,g_engW,g_engHB);
+      g_ppTextUs+=GetMicrosecondCount()-_u;
    }
-   double t1=RPlatNowMs();
+   const double t0_pp=RPlatNowMs();
+   double t1=t0_pp;   // the raster's own clock lives in g_ppRastUs (us)
+   g_ppRastUs+=GetMicrosecondCount()-_ppT0;
 
    double t2=RPlatNowMs();
+   const ulong _ppP0=GetMicrosecondCount();
    if(underDirty){ RPlatResourceCreate(g_engResBg,g_engBg,g_engW,g_engHB); g_rUnderPresented=g_rSceneVer; g_rBgPresents++; }
    else g_rBgSkips++;
    if(frontDirty) { RPlatResourceCreate(g_engResFg,g_engFg,g_engW,g_engHB); g_rTextsPresented=g_rTextsVer; }
@@ -909,6 +983,7 @@ bool REnginePaint()
    }
    g_rAnchorPmax=g_rMapPmax; g_rAnchorK=g_rMapK; g_rAnchorOk=true;
    RPlatRedraw();
+   g_ppPresUs+=GetMicrosecondCount()-_ppP0;
    double t3=RPlatNowMs();
 
    // P-PERF-119c: every raster above drew with the CURRENT raw map (RMapUpdate
@@ -916,7 +991,8 @@ bool REnginePaint()
    // in flight are settled by this very frame.
    g_rPmn=pmn; g_rPmx=pmx; g_rHaveBucket=true;
 
-   g_rMsRaster=t1-t0; g_rMsPresent=t3-t2;
+   g_rMsRaster=t1-t0_pp;
+   g_rMsPresent=t3-t2;
    g_rLastKey=key; g_rPaints++;
    g_rLastHoverP=g_rHover; g_rLastDragP=g_rDragIdx;
    RAdaptivePeriod();

@@ -946,6 +946,27 @@ bool DSNameMatches(const double packed, const string s)
 // unreachable (error 256), as a file-scope `dh` the shared BiotakPanels
 // locals shadow it (warning 62).
 static int s_dsDiagFh = INVALID_HANDLE;
+// P-PERF-194 (2026-11-23) — THE FLUSH WAS THE LAG, AND IT WAS ON THE LIVE PATH.
+//
+// MEASURED on the user's own chart (XAUUSDb,M1 + EURUSDb,M15, one minute of idle
+// plus one resize of the B box): ~940 diagnostic lines a minute, i.e. ~16 a
+// second, and every one of them ran the two lines below — `FileWrite` AND
+// `FileFlush`. `FileFlush` is `FlushFileBuffers`: a SYNCHRONOUS round-trip to the
+// physical device, serialized against whatever else holds that file (a real-time
+// antivirus scan of `biotak_diag_*.txt` is the usual owner). The two files this
+// build keeps open sat at ~100 KB each and were being flushed every few
+// milliseconds, so the terminal's single chart thread stalled in bursts of
+// 344 / 578 / 1234 ms — read straight out of `[mvus-avg] gmax=` — while every
+// individual event body measured 0..20 ms. That signature (cheap work, huge
+// irregular gaps, a 168 ms event landing exactly on a diag line) is I/O, not
+// arithmetic, and it is what «هنوز کند هستش» was feeling.
+//
+// The information is NOT reduced: `Print` still carries every line to the journal
+// the moment it is made (P-LOG-3's flushed channel), and the file still receives
+// it through the handle's own buffer. What goes away is the per-line fsync — the
+// buffer is flushed by the OS and by `DrawStripDiagClose` at teardown, and a
+// diagnostic that costs a disk sync on the hot path is the defect this cycle is
+// fixing, one level down from the ones above it.
 void DrawStripDiagEmit(const string line)
 {
    Print(line);
@@ -954,7 +975,6 @@ void DrawStripDiagEmit(const string line)
                     FILE_WRITE | FILE_TXT | FILE_ANSI | FILE_SHARE_READ);
    if(s_dsDiagFh == INVALID_HANDLE) return;
    FileWrite(s_dsDiagFh, line);
-   FileFlush(s_dsDiagFh);
 }
 // P-PERF-95 (BUG-11, 2026-10-13) — THE HANDLE IS RELEASED WITH THE STRIP.
 // `s_dsDiagFh` above is opened once and, before this, never closed: every
@@ -962,6 +982,9 @@ void DrawStripDiagEmit(const string line)
 // per-program limit and `FileOpen` started answering INVALID_HANDLE — the
 // census would then go silently quiet instead of failing loudly. The owner of
 // the handle is the strip, so the release lives beside the strip's own close.
+// P-PERF-95: the handle is closed at teardown, and THAT is what drains the
+// buffer P-PERF-194 left un-synced — one flush per session instead of one per
+// line.
 void DrawStripDiagClose()
 {
    if(s_dsDiagFh != INVALID_HANDLE) { FileClose(s_dsDiagFh); s_dsDiagFh = INVALID_HANDLE; }

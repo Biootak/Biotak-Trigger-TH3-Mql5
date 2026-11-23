@@ -18,7 +18,19 @@ void ZBWitness(const string line)
                    FILE_WRITE | FILE_TXT | FILE_ANSI | FILE_SHARE_READ);
    if(h == INVALID_HANDLE) return;
    FileWrite(h, line);
-   FileFlush(h);
+   // P-PERF-194 (2026-11-23) — THE FLUSH IS THE LAG. `FileFlush` is
+   // `FlushFileBuffers`: a synchronous round-trip to the physical device that also
+   // queues behind whatever else holds this file (a real-time antivirus scan of
+   // `biotak_zb_*.txt`). This witness is called from `ZoneBandDragApply` on a 25 ms
+   // gate, i.e. it asked for FORTY disk syncs a second for the whole length of a
+   // zone drag — the gesture the user reported as «زون‌ها با تاخیر جابجا میشن».
+   // No line is lost: every line still reaches the handle's buffer, and the buffer
+   // is synced at most once a second (and by the OS/FileClose at teardown). A
+   // witness exists to be readable afterwards, never to make the gesture slow.
+   static uint s_zbFlushMs = 0;
+   const uint zbNowMs = GetTickCount();
+   if(s_zbFlushMs == 0 || zbNowMs < s_zbFlushMs || zbNowMs - s_zbFlushMs >= 1000)
+   { s_zbFlushMs = zbNowMs; FileFlush(h); }
 }
 // P-UI-230-W: how many MT4 objects are SELECTED right now? A native drag marks
 // its object SELECTED on the press, BEFORE the OBJECT_DRAG event arrives — the
