@@ -77,6 +77,28 @@ double   s_th3BxlP1 = 0.0, s_th3BxlP2 = 0.0;
 // (the label row is part of the ink key) forces the write, so a rebuilt or
 // re-shown family never wears a stale or bare caption.
 string s_th3BxlTxt[2 * TH3_BXL_SIDE + 1];
+
+// P-PERF-206 (2026-11-23) — THE PASS'S OWN BILL, CUT WHERE THE LEDGER SAID IT WAS.
+//
+// MEASURED on this chart (06:11, one drag): `[BDR] rend_avg=6766us
+// rend_max=46777us ... in[band_avg=47us rung_avg=96us cap_avg=2us]`. Read it the
+// right way round: the LOOP that moves 10 bands + 18 rungs costs 145 us, the
+// typical pass costs ~1 ms, and the 46.8 ms is ONE pass — a queue drain. So the
+// thing the hand feels is not the loop, it is everything the pass does AROUND the
+// loop on a gesture that runs 8-27 times a second:
+//   * eighteen `StringFormat` calls building captions;
+//   * nineteen name builds (prefix + tag + IntegerToString + concat);
+//   * nineteen `ObjectFind`s asking whether an object exists right before the
+//     write that asks the same question anyway;
+//   * a fourteen-part diagnostic line concatenated on EVERY pass and thrown away.
+// All four are pure per-pass garbage, and all four go here. The caption is the
+// important one to understand: it names the step, its distance and the band —
+// `|k|*step` and `box`, i.e. a function of the box's HEIGHT alone. A MOVE cannot
+// change one character of it, so it is rebuilt only when the height (or the ink)
+// can have changed.
+bool     s_th3BxlTxtOk   = false;   // the table below describes THIS height
+double   s_th3BxlTxtStep = 0.0;     // ... built from this step
+double   s_th3BxlTxtBox  = 0.0;     // ... and this box
 string s_th3BxlCapTxt = "";
 bool   s_th3BxlMidSwept = false;   // the even-rung band sweep already ran under THIS ink
 
@@ -348,9 +370,31 @@ bool TH3BaseLadderGeometryMoved()
    return moved;
 }
 
+// P-PERF-206: THE FAMILY'S NAMES ARE CONSTANTS. The prefix, the tag and the
+// index cannot change for a given k, so building `TH3_..._L_U3` out of four
+// string operations nineteen times per pass was building the same nineteen
+// strings again and again. Built once, handed out forever.
+string s_th3BxlNm[2][2 * TH3_BXL_SIDE + 1];
+bool   s_th3BxlNmOk = false;
+
 string TH3BaseLadderName(const string tag, const int k)
 {
-   return TH3_BXL_PREFIX + tag + (k < 0 ? "D" : "U") + IntegerToString(k < 0 ? -k : k);
+   const int row = (tag == "L_" ? 0 : (tag == "Z_" ? 1 : -1));
+   const int col = k + TH3_BXL_SIDE;
+   if(row < 0 || col < 0 || col > 2 * TH3_BXL_SIDE)
+      return TH3_BXL_PREFIX + tag + (k < 0 ? "D" : "U") + IntegerToString(k < 0 ? -k : k);
+   if(!s_th3BxlNmOk)
+   {
+      for(int i = 0; i <= 2 * TH3_BXL_SIDE; i++)
+      {
+         const int kk = i - TH3_BXL_SIDE;
+         const string suf = (kk < 0 ? "D" : "U") + IntegerToString(kk < 0 ? -kk : kk);
+         s_th3BxlNm[0][i] = TH3_BXL_PREFIX + "L_" + suf;
+         s_th3BxlNm[1][i] = TH3_BXL_PREFIX + "Z_" + suf;
+      }
+      s_th3BxlNmOk = true;
+   }
+   return s_th3BxlNm[row][col];
 }
 
 // The ink half of the memo: every input the painter READS. A row that changes
@@ -424,6 +468,7 @@ void TH3BaseLadderSweep()
    s_th3BxlP1 = 0.0; s_th3BxlP2 = 0.0;
    s_th3BxlCapUntil = 0;                   // P-TH3-BAND-08: the caption died with the family
    for(int k = 0; k < 2 * TH3_BXL_SIDE + 1; k++) s_th3BxlTxt[k] = "";   // P-PERF-202
+   s_th3BxlTxtOk = false;                  // P-PERF-206: a swept family owes its captions
    s_th3BxlCapTxt = "";
    s_th3BxlMidSwept = false;
    // P-PERF-204: a swept family is not alive, so the next pass must ask the chart
@@ -633,10 +678,11 @@ void TH3BaseLadderRender()
       // Then the rung. The caption names the step, its distance and the band —
       // the old tool's own reading order (`TH3Renderer_B.mqh:1339`).
       string ln  = TH3BaseLadderName("L_", k);
-      string txt = StringFormat("Step%s%d (%.1f) ========%.1f",
-                                (k > 0 ? "+" : "-"), (k < 0 ? -k : k),
-                                MathAbs((double)k) * step / pip, box / pip);
-      if(ObjectFind(0, ln) < 0)
+      // P-PERF-206: THE MOVE IS THE EXISTENCE TEST. `ObjectMoveCompat` already
+      // asks the memoized find and answers MQL4's false for a missing name, so
+      // the `ObjectFind` that used to sit here asked the same question a second
+      // time — nineteen times a pass, in the drain-sensitive half of the gesture.
+      if(!ObjectMove(0, ln, 0, tL, lvl) || !ObjectMove(0, ln, 1, tR, lvl))
       {
          if(ObjectCreate(0, ln, OBJ_FIBO, 0, tL, lvl, tR, lvl))
          {
@@ -648,11 +694,6 @@ void TH3BaseLadderRender()
             ObjectSetDouble(0, ln, OBJPROP_LEVELVALUE, 0, 0.0);
             born = true;      // P-TH3-BAND-07: a NEW rung wears no ink yet — see below
          }
-      }
-      else
-      {
-         ObjectMove(0, ln, 0, tL, lvl);
-         ObjectMove(0, ln, 1, tR, lvl);
       }
       // The ink and the stroke sit on the object, not on its birth: a colour
       // row (or a palette flip) re-inks without a re-birth, and the memo above
@@ -672,16 +713,32 @@ void TH3BaseLadderRender()
       // P-PERF-202: a slide re-wrote 18 identical LEVELTEXT strings per step. The
       // memo skips the write; a born rung or an ink change (the label row is part
       // of the ink) forces it, so nothing shows a stale or bare caption.
-      if(inpTH3LabelPosition != TH3_LABEL_HIDDEN &&
-         (born || !inkSame || txt != s_th3BxlTxt[k + TH3_BXL_SIDE]))
-         ObjectSetString(0, ln, OBJPROP_LEVELTEXT, 0, txt);
-      s_th3BxlTxt[k + TH3_BXL_SIDE] = txt;
+      // P-PERF-206: built only when the numbers in it can have changed (see the
+      // state's note at the top of this file) — a move rebuilds nothing.
+      if(inpTH3LabelPosition != TH3_LABEL_HIDDEN)
+      {
+         if(born || !inkSame || !s_th3BxlTxtOk ||
+            step != s_th3BxlTxtStep || box != s_th3BxlTxtBox)
+         {
+            string txt = StringFormat("Step%s%d (%.1f) ========%.1f",
+                                      (k > 0 ? "+" : "-"), (k < 0 ? -k : k),
+                                      MathAbs((double)k) * step / pip, box / pip);
+            if(born || !inkSame || txt != s_th3BxlTxt[k + TH3_BXL_SIDE])
+               ObjectSetString(0, ln, OBJPROP_LEVELTEXT, 0, txt);
+            s_th3BxlTxt[k + TH3_BXL_SIDE] = txt;
+         }
+      }
 #ifdef __MQL5__
       s_bxProfRungUs += (uint)GetMicrosecondCount() - _bp2;
 #endif
       rungN++;
    }
    s_th3BxlMidSwept = true;   // P-PERF-202: the mid-rung sweep ran under this ink
+   // P-PERF-206: the caption table above now describes THIS height, so every pass
+   // that does not change the height (i.e. every move) skips all nineteen builds.
+   s_th3BxlTxtOk   = (inpTH3LabelPosition != TH3_LABEL_HIDDEN);
+   s_th3BxlTxtStep = step;
+   s_th3BxlTxtBox  = box;
 
    // The box's own caption: the two numbers the whole ladder is built from, on
    // the object the user drags (so a resize reads its own consequence).
@@ -704,7 +761,9 @@ void TH3BaseLadderRender()
    }
    else
    {
-      bool labHere = (ObjectFind(0, lab) >= 0);
+      // P-PERF-206: the same law as the rungs — the move is the existence test,
+      // and on the EXISTING path it IS the write the old `else` branch made.
+      bool labHere = ObjectMove(0, lab, 0, tBR, top);
       if(!labHere)
       {
          labHere = ObjectCreate(0, lab, OBJ_TEXT, 0, tBR, top);
@@ -715,8 +774,6 @@ void TH3BaseLadderRender()
             ObjectSetInteger(0, lab, OBJPROP_SELECTABLE, false);
          }
       }
-      else
-         ObjectMove(0, lab, 0, tBR, top);
       if(labHere)
       {
          ObjectSetInteger(0, lab, OBJPROP_ANCHOR, ANCHOR_RIGHT_LOWER);
@@ -758,8 +815,14 @@ void TH3BaseLadderRender()
    uint bxNow = GetTickCount();
    bool bxEmit = (s_bxEmitMs == 0 || bxNow < s_bxEmitMs || bxNow - s_bxEmitMs >= 500);
    if(bxEmit) s_bxEmitMs = bxNow;
-   if(bxEmit)
+#else
+   const bool bxEmit = true;
 #endif
+   // P-PERF-206: THE LINE IS BUILT ONLY WHEN IT WILL BE EMITTED. It used to be
+   // concatenated on EVERY pass — fourteen conversions plus a `Print`-sized
+   // string — and then dropped by the 500 ms gate below: pure garbage on the
+   // gesture's own path. The evidence it exists for is unchanged.
+   if(bxEmit)
    DrawStripDiagEmit("[P-TH3-BAND-05] box=" + DoubleToString(box / pip, 1) +
                      "p P=" + DoubleToString(box / pip, 1) +
                      " S=" + DoubleToString(step / pip, 1) +
