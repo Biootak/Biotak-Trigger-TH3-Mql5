@@ -1155,8 +1155,16 @@ void ThrottledChartRedraw(bool forceRedraw = false) {
 //| بشه درگ کرد») restored the gesture, so it is called again — once  |
 //| per applied batch of a live drag, and nothing else.               |
 //+------------------------------------------------------------------+
+// P-PERF-198 (2026-11-23): the debt is declared HERE, above its payer, because a
+// painted frame satisfies it wherever the paint was asked for - the budget's own
+// requester (DragFrameRedrawBudgeted) and a gesture's forced settle both reach
+// the same owner. MQL resolves globals top-down, so this cannot stay below.
+static bool s_dfrPending = false;   // a frame the budget DEFERRED and still owes
+
 void DragFrameRedraw() {
     ChartRedraw();
+    // A frame was painted, so nothing is owed any more (P-PERF-198).
+    s_dfrPending = false;
     // The frame WE just paid for counts for the tick throttle too, so the
     // tick cannot immediately re-paint the same picture (P-PERF-06's rule).
     g_lastChartRedrawTime = GetTickCount();
@@ -1200,7 +1208,8 @@ void DragFrameRedraw() {
 static uint s_dfrCostMs = 0;   // smoothed cost of one whole pass (paint included)
 static uint s_dfrLastMs = 0;   // when this owner last asked for a frame
 static int  s_dfrPaints = 0;   // frames issued - the witness' own count
-static bool s_dfrPending = false;   // a frame the budget DEFERRED and still owes
+// `s_dfrPending` is declared above DragFrameRedraw (P-PERF-198): the paint owner
+// clears it, so every forced frame repays a deferred one.
 
 void DragFrameBudgetNote(const uint passCostMs)
 {

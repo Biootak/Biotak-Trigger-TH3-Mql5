@@ -590,6 +590,10 @@ void ZoneBandSettle()
 {
     if(!g_zoneBandDragLive) return;
     g_zoneBandDragLive = false;
+    // P-PERF-198 (2026-11-23) - DID THIS GESTURE TRAVEL? Asked BEFORE the settle
+    // clears the witness of it: a drag that wrote a price HAS moved, and the frame
+    // that shows its last pixel is owed (a motionless release owes nothing, P-UI-54).
+    const bool zbTravelled = (s_zbMoved || s_zbDragTarget > 0.0);
     s_zbMoved = false;
     CustomPriceDragLockOff();      // the view is the user's again (idempotent)
 
@@ -623,7 +627,12 @@ void ZoneBandSettle()
     s_zbDragTarget = 0.0;
 
     g_redrawTHLevelsNeeded = true;
-    CustomPriceDragFrame(false);
+    // P-PERF-198 - THE RELEASE FRAME IS FORCED, NEVER BUDGETED. The 50 ms gate and
+    // the machine budget can both refuse the frame this call asks for, and nothing
+    // else pays the band's debt: the edge then stopped one interval short of where
+    // the hand let go and waited for the 250 ms tick to quietly correct itself - a
+    // lag nobody asked for, at the one instant the user is looking at the result.
+    CustomPriceDragFrame(zbTravelled);
     ZoneBandDotPark();
 }
 

@@ -5138,13 +5138,45 @@ void CustomPriceDragFrame(const bool force)
     uint nowMs = GetTickCount();
     bool ranFrame = (force || nowMs - g_lastDragRedrawTime > DRAG_REDRAW_THROTTLE_MS);
     uint t0 = nowMs;
+    const ulong passT0 = GetMicrosecondCount();
     if(ranFrame)
     {
         // P-UI-53: re-assert the view lock on the same budget (read-guarded: three
         // reads, a write only on drift).
         CustomPriceDragReassertLock();
         RedrawAllObjects(true);
-        ThrottledChartRedraw();
+        //=========================================================================
+        // P-PERF-198 (2026-11-23) - THE GESTURE'S FRAME IS NOT THE TICK'S FRAME.
+        //
+        // The report is the zone band's own: «موقع جابجایی زون‌ها با تاخیر جابجا
+        // میشه». It is P-PERF-193's measurement, one surface further:
+        //   * the band edge is applied on every held MOUSE_MOVE, ~30-66 a second,
+        //     in 0.1-1 ms of arithmetic (ZoneBandDragApply writes two offsets);
+        //   * the frame that shows it ended in `ThrottledChartRedraw()`, whose gate
+        //     is `CHART_REDRAW_THROTTLE_MS` = 100 ms - TEN frames a second for a
+        //     hand moving at sixty.
+        // The B box's ladder was moved off that gate by P-PERF-193; the custom
+        // price carry, the step-1 handle and the ZONE BAND still ended here, so the
+        // edge trailed the hand by up to 100 ms plus the pass - the delay the user
+        // reports, and the same defect P-UI-75b named for the panel card («the
+        // drag's own window is the coalescer, never the tick throttle»).
+        //
+        // P-PERF-197's budget is the answer to the backlog that P-PERF-193's
+        // unbudgeted paint created: the pass reports what it cost and the hand
+        // earns another frame only once twice that has elapsed, so the frame that
+        // IS painted is the current one instead of a stale one at the head of a
+        // queue (R-POINTER-FRAME already merges a chart event to ONE paint on MT5).
+        // A refused frame is OWED (`s_dfrPending`) and paid by the gesture's own
+        // settle - CustomPriceDragFrame(true) / DragFrameSettle() - never dropped.
+        // The 50 ms gate above still paces the HEAVY pass (RedrawAllObjects); the
+        // budget paces the paint inside it.
+        //=========================================================================
+        if(!IsIndicatorHidden())
+        {
+            DragFrameBudgetNote((uint)((GetMicrosecondCount() - passT0) / 1000));
+            if(force) DragFrameRedraw();          // the gesture's last pixel: now, unthrottled
+            else      DragFrameRedrawBudgeted();  // the machine's cadence, debt on refusal
+        }
         g_lastDragRedrawTime = nowMs;
         s_cpDragFrameOwed = false;
     }
