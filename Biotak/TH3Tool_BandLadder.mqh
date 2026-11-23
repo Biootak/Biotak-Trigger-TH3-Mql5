@@ -544,10 +544,18 @@ void TH3BaseLadderObjectsMask(const bool visible)
    // ternary's own type is int, so an enum here is the implicit conversion the
    // compiler warns about (warning 42). One cast at the source, none at the call.
    const long tf = (long)(visible ? OBJ_ALL_PERIODS : OBJ_NO_PERIODS);
+   const int pfx = StringLen(TH3_BXL_PREFIX);
    for(int i = ObjectsTotal(0, -1, -1) - 1; i >= 0; i--)
    {
       const string nm = ObjectName(0, i, -1, -1);
       if(StringFind(nm, TH3_BXL_PREFIX) != 0) continue;
+      // ONLY THE HALF THE CANVAS PAINTS. The band names (`Z_...`) and their three
+      // `_B_*` segments are the canvas's; the rungs (`L_...`) and the box caption
+      // (`...Label`) are still objects and must keep their own mask — masking the
+      // whole prefix took the ladder's lines and captions off the chart, which is
+      // exactly what a prefix-wide mask would do.
+      const string rest = StringSubstr(nm, pfx);
+      if(StringFind(rest, "Z_") != 0) continue;
       ObjectSetInteger(0, nm, OBJPROP_TIMEFRAMES, tf);
    }
 }
