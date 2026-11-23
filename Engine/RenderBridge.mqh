@@ -147,11 +147,41 @@ bool RBridgePinned(const string nm)
 }
 
 //==================== lifecycle =====================================
+// P-PERF-203 (2026-11-23): the A/B switch. true = the MT5 chart paints native
+// objects exactly like MT4 (the shipped answer to «از همون تقلید کن»); false =
+// the canvas engine arms as before. The compile-time BIOTAK_RENDER_ENGINE flag
+// stays defined either way - the flag-OFF preprocessor path does not compile
+// in the Full tree, so the switch lives here, at runtime.
+const bool RBridgeDisarmed = true;
 void RBridgeInit()
 {
    // one-shot sweep of a previous instance's layers (a crash or a failed
    // deinit can leave BTRS_OBJ_* behind; safe on every attach)
    ObjectsDeleteAll(0,"BTRS_OBJ_",0,OBJ_BITMAP_LABEL);
+   //=========================================================================
+   // P-PERF-203 (2026-11-23) — DISARMED: THE MT5 CHART PAINTS LIKE MT4 AGAIN.
+   //
+   // Measured on the live XAUUSDb,M15 drag (TH3_FOCUS_XAUUSDb_15, 04:52), from
+   // the probes and not from the old reports: the canvas rastered NOTHING
+   // during the gesture ([PANP] rast=0, every us[]=0, ChartRedraw itself 0 us
+   // because it is an enqueue) yet four property reads cost 6-21 ms
+   // ([BDR] geo_avg) and a render whose object writes cost 0.2 ms cost
+   // 22-67 ms (rend_avg). On MT5 a sync read waits for EVERY enqueued chart
+   // command, full-chart paints included - and every paint here blitted THREE
+   // full-screen ARGB layers (buf=1790x933) over the objects, the terminal's
+   // own native drag repaints included. MT4 paints native objects only; that
+   // is the light picture the user asked to imitate («از همون تقلید کن»).
+   //
+   // So the bridge never arms: every RBridgeActive() branch in the product
+   // falls to the object path - the same MT4 code, now backed by MT5ObjMemo
+   // (cheap guards) and R-POINTER-FRAME (one paint per event), the two fixes
+   // that postdate the engine and remove the reasons it was built. The
+   // compile-time flag stays defined (the flag-OFF preprocessor path does not
+   // compile in the Full tree); THIS return is the A/B switch now - delete it
+   // and the next attach arms the canvas again. The sweep above already ran,
+   // so a previous build's bitmap layers cannot ghost on the chart.
+   //=========================================================================
+   if(RBridgeDisarmed) { g_rEngineLive=false; g_rbrArmed=false; return; }
    ArrayResize(g_rbrLines,0);
    ArrayResize(g_rbrTexts,0);
    ArrayResize(g_rbrZones,0);

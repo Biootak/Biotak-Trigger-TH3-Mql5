@@ -32,6 +32,11 @@ int    g_engW=0,g_engH=0;
 // the raster height, and `g_engM` is the row the visible window starts at.
 int    g_engHB=0,g_engM=0;
 bool   g_engReady=false;
+// P-PERF-203 (2026-11-23): the engine's live switch. The bridge's init disarms
+// it (the MT5 chart paints native objects, like MT4); REngineEnsure answers
+// false while disarmed so no lazy caller (PathTool's band, a pump) can bring
+// the three full-screen layers back behind the product's back.
+bool   g_rEngineLive=true;
 string g_engResFg="",g_engResBg="",g_engResZg="",g_engObjFg="",g_engObjBg="",g_engObjZg="";
 
 //==================== [2] Scene =====================================
@@ -485,6 +490,7 @@ bool REngineResize()
 }
 bool REngineEnsure()
 {
+    if(!g_rEngineLive) return false;   // P-PERF-203: disarmed = no layers, ever
    int w=RPlatChartW(), h=RPlatChartH();
    if(w<=0||h<=0) return false;
    if(!g_engReady || w!=g_engW || h!=g_engH) return REngineResize();

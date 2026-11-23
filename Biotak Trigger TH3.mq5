@@ -35,6 +35,22 @@
 // labels are painted by the canvas engine (Engine\RenderBridge.mqh) instead of
 // one chart object per element. Comment this ONE line out to return to the
 // object path for A/B — every call site on both sides is guarded by the flag.
+//
+// P-PERF-203 (2026-11-23) — THE ENGINE IS COMPILED BUT DISARMED: the MT5 chart
+// imitates MT4 again. Measured on the live XAUUSDb,M15 drag
+// (TH3_FOCUS_XAUUSDb_15, 04:52): the canvas rastered NOTHING during the gesture
+// ([PANP] rast=0, every us[]=0) yet four property reads cost 6-21 ms
+// ([BDR] geo_avg) and a render whose object writes cost 0.2 ms cost 22-67 ms
+// (rend_avg). On MT5 a sync read waits for EVERY enqueued chart command —
+// including full-chart paints — and every paint here blitted THREE full-screen
+// ARGB layers (buf=1790x933) over the objects, the terminal's own native drag
+// repaints included. MT4 paints native objects only and is the light picture
+// the user asked to imitate («از همون تقلید کن»). The object path is that same
+// MT4 code, now backed by MT5ObjMemo (cheap guards) and R-POINTER-FRAME (one
+// paint per event) — the two fixes that postdate the engine and remove the
+// reasons it was built. The flag stays DEFINED because the flag-OFF
+// preprocessor path does not compile in this tree; the A/B switch is
+// `RBridgeDisarmed` in Engine\RenderBridge.mqh (true = objects like MT4).
 #define BIOTAK_RENDER_ENGINE
 
 // MT5-ONLY DIAGNOSTIC (R-RENDER-ENGINE): uncomment to compile the scene dump

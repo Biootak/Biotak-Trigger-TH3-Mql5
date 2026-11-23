@@ -35,6 +35,11 @@
 // labels are painted by the canvas engine (Engine\RenderBridge.mqh) instead of
 // one chart object per element. Comment this ONE line out to return to the
 // object path for A/B — every call site on both sides is guarded by the flag.
+// P-PERF-203 (2026-11-23): compiled but DISARMED — the object path (MT4's own
+// drawing code) is the shipped picture again; three full-screen bitmap layers
+// made every terminal paint heavy even when the canvas rastered nothing. The
+// A/B switch is `RBridgeDisarmed` in Engine\RenderBridge.mqh; full measurement
+// and law in "Biotak Trigger TH3.mq5".
 #define BIOTAK_RENDER_ENGINE
 
 // MT5-ONLY DIAGNOSTIC (R-RENDER-ENGINE): uncomment to compile the scene dump
