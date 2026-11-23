@@ -1200,11 +1200,19 @@ void DragFrameRedraw() {
 static uint s_dfrCostMs = 0;   // smoothed cost of one whole pass (paint included)
 static uint s_dfrLastMs = 0;   // when this owner last asked for a frame
 static int  s_dfrPaints = 0;   // frames issued - the witness' own count
+static bool s_dfrPending = false;   // a frame the budget DEFERRED and still owes
 
 void DragFrameBudgetNote(const uint passCostMs)
 {
     uint c = passCostMs;
     if(c > 250) c = 250;
+    // P-PERF-197b: ONE STALL MUST NOT PIN THE GESTURE. A single pass that happens
+    // to catch a terminal hiccup (a 148 ms one was measured beside a 6.6 ms one)
+    // would otherwise raise the budget to its 120 ms ceiling and hold the whole
+    // drag at eight frames a second long after the hiccup is gone. A reading is
+    // allowed to say the machine is slower than we thought at most three times
+    // over; the smoothed value still moves toward it, just not in one step.
+    if(s_dfrCostMs > 0 && c > s_dfrCostMs * 3) c = s_dfrCostMs * 3;
     s_dfrCostMs = (s_dfrCostMs == 0) ? c : (uint)(((ulong)s_dfrCostMs * 3 + c) / 4);
 }
 
@@ -1221,9 +1229,30 @@ void DragFrameRedrawBudgeted()
 {
     uint now = GetTickCount();
     uint want = DragFrameBudgetMs();
-    if(s_dfrLastMs != 0 && now >= s_dfrLastMs && (now - s_dfrLastMs) < want) return;
+    if(s_dfrLastMs != 0 && now >= s_dfrLastMs && (now - s_dfrLastMs) < want)
+    {
+        // The geometry moved and the picture is owed a frame. Remembered, so the
+        // END of the gesture can pay it (DragFrameSettle) instead of leaving the
+        // ladder parked where the hand already was.
+        s_dfrPending = true;
+        return;
+    }
     DragFrameRedraw();
     s_dfrPaints++;
+    s_dfrPending = false;
+    s_dfrLastMs = g_lastChartRedrawTime;
+}
+
+// P-PERF-197b — THE GESTURE'S LAST FRAME IS NOT OPTIONAL.
+// The budget exists to stop a backlog, never to drop the final position: without
+// this the ladder could stop one budget interval short of where the hand released
+// and wait for the 250 ms tick to correct itself. Called from every release edge
+// (the mouse-up move, the dead-drag heartbeat, the box's own delete).
+void DragFrameSettle()
+{
+    if(!s_dfrPending) return;
+    DragFrameRedraw();
+    s_dfrPending = false;
     s_dfrLastMs = g_lastChartRedrawTime;
 }
 

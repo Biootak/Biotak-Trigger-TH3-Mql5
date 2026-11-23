@@ -4789,6 +4789,7 @@ void TH3BaseEditorOnDelete()
         s_bandDragLive = false;
         s_bandDragName = "";
         ChartViewLockRelease();
+        DragFrameSettle();   // P-PERF-197b: the deferred frame is owed NOW
     }
     if(ObjectFind(0, TH3_BASE_EDITOR) >= 0) return;
     if(g_th3BaseRangePips <= 0) return;
@@ -4814,6 +4815,7 @@ void TH3BaseBandDragHeartbeat()
         s_bandDragLive = false;
         s_bandDragName = "";
         ChartViewLockRelease();
+        DragFrameSettle();   // P-PERF-197b: a dead drag still owes its last frame
     }
 }
 
@@ -5121,6 +5123,7 @@ void OnABCDMouseEvent(int id, long lparam, double dparam, string sparam) {
             s_bandDragLive = false;
             s_bandDragName = "";
             ChartViewLockRelease();
+            DragFrameSettle();   // P-PERF-197b: pay the frame the budget deferred
         }
         // P-TH3-BAND-07 (ported from MT4): the ladder follows the HAND, not the
         // release. Four property reads + four compares per held move, and only
