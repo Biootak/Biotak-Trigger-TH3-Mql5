@@ -4669,6 +4669,12 @@ void TH3BaseEditorSync()
 void TH3BaseEditorOnDrag()
 {
     if(ObjectFind(0, TH3_BASE_EDITOR) < 0) return;
+    // P-FOCUS (2026-11-23, TEMPORARY): the step-b drag, stage by stage. The user's
+    // one remaining report is «فقط این step b مشکل داره», and this is the only body
+    // that runs per drag event — so each of its five stages gets its own number and
+    // lands in TH3_FOCUS.txt, never in the journal.
+    const uint _fT0 = CompatUsNow();
+    uint _fLock = 0, _fRead = 0, _fSave = 0, _fRung = 0, _fUpd = 0;
     if(!s_bandDragLockHeld)
     {
         s_bandDragLive = true;
@@ -4682,6 +4688,7 @@ void TH3BaseEditorOnDrag()
         ChartViewLockAssert();   // P-BK-14: a third writer can flip the props mid-drag
         s_bandDragMs = GetTickCount();
     }
+    _fLock = CompatUsNow() - _fT0;
     double a = ObjectGetDouble(0, TH3_BASE_EDITOR, OBJPROP_PRICE, 0);
     double b = ObjectGetDouble(0, TH3_BASE_EDITOR, OBJPROP_PRICE, 1);
     bool magnetSettled = TH3BaseBandMagnetSettle();
@@ -4693,12 +4700,27 @@ void TH3BaseEditorOnDrag()
     double pip = GetCachedPipSize();
     if(pip <= 0) pip = Point;
     double bpips = TH3BasePipsFromPrices(a, b, pip);
+    _fRead = CompatUsNow() - _fT0 - _fLock;
     if(bpips <= 0) return;
     if(!magnetSettled && MathAbs(bpips - g_th3BaseRangePips) < 0.5) return;   // dust
     g_th3BaseRangePips = bpips;
+    uint _fS = CompatUsNow();
     RuntimeSettingsSaveOverridesThrottled();   // OV_PBP now
+    _fSave = CompatUsNow() - _fS;
+    _fS = CompatUsNow();
     TH3BaseLadderRender();   // P-TH3-BAND-04: rungs follow the live anchors
+    _fRung = CompatUsNow() - _fS;
+    _fS = CompatUsNow();
     UpdateAllTH3Objects();
+    _fUpd = CompatUsNow() - _fS;
+    FocusLog("[BD] pts=" + IntegerToString(TH3PatternStoreCount()) +
+             " box=" + DoubleToString(bpips, 1) +
+             " lock=" + IntegerToString((int)(_fLock / 1000)) +
+             " read=" + IntegerToString((int)(_fRead / 1000)) +
+             " save=" + IntegerToString((int)(_fSave / 1000)) +
+             " rung=" + IntegerToString((int)(_fRung / 1000)) +
+             " upd=" + IntegerToString((int)(_fUpd / 1000)) +
+             " tot=" + IntegerToString((int)((CompatUsNow() - _fT0) / 1000)));
 }
 
 // THE release path for the band-anchor drag's own view-lock. One funnel for

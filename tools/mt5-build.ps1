@@ -63,6 +63,47 @@ $iconSrc      = Join-Path $root 'Files\Icons'
 if (-not (Test-Path $terminalRoot)) { throw "terminal data folder not found: $terminalRoot" }
 
 $pre = @()
+
+# --- log hygiene (P-LOG-05, 2026-11-23) -----------------------------------
+# A session of chasing one lag report left 151 build logs (4 MB) here and 185 MB
+# of terminal journals beside them, and the answer to "where did the gesture go"
+# was buried in the middle of it. Every compile therefore prunes first: this
+# folder keeps the newest $KeepBuildLogs entries, the terminal's MQL5\Logs keeps
+# $KeepTerminalDays days, and the Step-B focus file is archived into build-logs
+# before the next run truncates it. Nothing older is ever needed: a log is
+# evidence for the build that produced it, and the build of the day is what is
+# being read.
+$KeepBuildLogs = 30
+$KeepTerminalDays = 1
+try {
+    $stale = @(Get-ChildItem $logDir -File | Sort-Object LastWriteTime -Descending |
+               Select-Object -Skip $KeepBuildLogs)
+    if ($stale.Count -gt 0) {
+        $stale | Remove-Item -Force -ErrorAction SilentlyContinue
+        $pre += "logs: pruned $($stale.Count) old build logs (kept $KeepBuildLogs)"
+    }
+} catch { }
+$focusSrc = Join-Path $terminalRoot 'MQL5\Files\TH3_FOCUS.txt'
+try {
+    if ((Test-Path $focusSrc) -and (Get-Item $focusSrc).Length -gt 0) {
+        $focusDst = Join-Path $logDir ("th3-focus-{0}.txt" -f (Get-Date -Format 'yyyyMMdd-HHmmss'))
+        Copy-Item $focusSrc $focusDst -Force
+        $pre += "logs: focus archived -> build-logs\$(Split-Path $focusDst -Leaf)"
+    }
+} catch { }
+try {
+    $tLogs = Join-Path $terminalRoot 'MQL5\Logs'
+    if (Test-Path $tLogs) {
+        $cut = (Get-Date).AddDays(-$KeepTerminalDays)
+        $old = @(Get-ChildItem $tLogs -File -Filter *.log | Where-Object { $_.LastWriteTime -lt $cut })
+        if ($old.Count -gt 0) {
+            $freed = [math]::Round((($old | Measure-Object Length -Sum).Sum / 1MB), 1)
+            $old | Remove-Item -Force -ErrorAction SilentlyContinue
+            $pre += "logs: pruned $($old.Count) terminal journals ($freed MB, kept $KeepTerminalDays days)"
+        }
+    }
+} catch { }
+
 if (Test-Path $linkPath) {
     $tgt = (Get-Item $linkPath).Target
     if ($tgt -ne $root) {

@@ -1094,10 +1094,11 @@ void RBridgePump(const bool hidden,const bool linesVisible,const bool zonesVisib
    if(hidden) return;      // content paints are pointless while the family is masked off
    REnginePaint();         // frameKey-guarded: a settled chart costs two chart reads
    // P-PANP (TEMPORARY 2026-11-23): ride/raster counts + per-family raster cost.
-   // Remove this pair with the lag fix.
+   // Routed to the FOCUS file, never the journal — a probe that costs a journal line
+   // every second on two charts is the log spam it was supposed to diagnose.
    RPanProbeLine="";
    REnginePanProbeEmit();
-   if(RPanProbeLine!="") DrawStripDiagEmit(RPanProbeLine);
+   if(RPanProbeLine!="") FocusLog(RPanProbeLine);
    // P-ZN-DIAG (2026-11-20) — THE CANVAS ANSWERS ITSELF.
    //
    // MEASURED on the user's own screen (XAUUSDb M5, 14:18): the ring paints and

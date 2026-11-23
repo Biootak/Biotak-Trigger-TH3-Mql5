@@ -34,6 +34,51 @@ static bool g_initialized = false;
 static bool g_calculatedOnce = false;
 static bool g_labelsRelayoutNeeded = false;
 
+//+------------------------------------------------------------------+
+//| P-FOCUS (2026-11-23) — ONE TARGETED FILE FOR ONE QUESTION.        |
+//|                                                                  |
+//| The report is one gesture: «فقط این step b مشکل داره». The chart  |
+//| thread's own journal is 18 MB an hour of twenty different probes  |
+//| shouting over each other, so the answer to "where did the step-b  |
+//| drag go" is buried in it. This is the channel that ends that: ONE |
+//| file, ONE question, one line per stage of the gesture, no journal |
+//| line at all.                                                     |
+//|                                                                  |
+//| Deliberately NOT routed through Print: the whole reason this      |
+//| exists is that the live journal costs more than the defect. It is  |
+//| opened fresh per session (FILE_WRITE) and synced at most once a    |
+//| second — never per line (see P-PERF-194: a per-line FileFlush is a |
+//| synchronous disk round-trip, and at forty a second it WAS the lag).|
+//| A hard line cap keeps a runaway gesture from growing the file.     |
+//|                                                                  |
+//| The build script copies <terminal>\MQL5\Files\TH3_FOCUS.txt into   |
+//| the repository's build-logs/ on every compile, so the file lands  |
+//| beside the other build artifacts instead of inside the terminal's  |
+//| tree. TEMPORARY — remove with the step-b lag fix.                 |
+//+------------------------------------------------------------------+
+#define FOCUS_MAX_LINES 6000
+static int  s_focusFh     = INVALID_HANDLE;
+static int  s_focusLines  = 0;
+static uint s_focusFlush  = 0;
+void FocusLog(const string line)
+{
+   if(s_focusLines >= FOCUS_MAX_LINES) return;
+   if(s_focusFh == INVALID_HANDLE)
+   {
+      s_focusFh = FileOpen("TH3_FOCUS.txt", FILE_WRITE | FILE_TXT | FILE_ANSI | FILE_SHARE_READ);
+      if(s_focusFh == INVALID_HANDLE) return;
+   }
+   FileWrite(s_focusFh, line);
+   s_focusLines++;
+   const uint now = GetTickCount();
+   if(s_focusFlush == 0 || now < s_focusFlush || now - s_focusFlush >= 1000)
+   { s_focusFlush = now; FileFlush(s_focusFh); }
+}
+void FocusLogClose()
+{
+   if(s_focusFh != INVALID_HANDLE) { FileClose(s_focusFh); s_focusFh = INVALID_HANDLE; }
+}
+
 // P-KEY-PROBE (2026-09-30, Touch rule 5) — THE TRIGGER PRESS, TIMESTAMPED.
 // «سطوح تریگر دیر خاموش و روشن میشه» is a latency complaint and latency has to be a
 // number in the log or the next edit is a guess. P-PERF-32b made the toggle paint in

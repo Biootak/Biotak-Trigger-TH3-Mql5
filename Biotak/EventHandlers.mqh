@@ -7691,8 +7691,8 @@ void OnChartEventHandler(const int id, const long &lparam, const double &dparam,
           uint _ppNow = GetTickCount();
           if(_ppGate == 0) _ppGate = _ppNow;
           if(_ppNow - _ppGate >= 1000)
-          { Print("[CCP] hs avg=", (int)(_ppSum/_ppN/1000), "ms max=", (int)(_ppMax/1000),
-                  "ms n=", (int)_ppN);
+          { FocusLog("[CCP] hs avg=" + IntegerToString((int)(_ppSum/_ppN/1000)) + "ms max=" +
+                     IntegerToString((int)(_ppMax/1000)) + "ms n=" + IntegerToString((int)_ppN));
             _ppGate = _ppNow; _ppSum = 0; _ppN = 0; _ppMax = 0; } }
         static uint s_lastLayoutMs = 0;
         static int s_lastW = -1;

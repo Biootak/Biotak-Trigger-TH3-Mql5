@@ -323,6 +323,11 @@ void REnginePanProbeEmit()
    const uint now=GetTickCount();
    if(s_gate!=0 && now-s_gate<1000) return;
    s_gate=now;
+   // P-FOCUS: A TARGETED FILE MUST BE SILENT WHILE NOTHING HAPPENS. An idle chart
+   // produces four pumps a second whose only content is "nothing needed doing";
+   // that is the spam this channel exists to avoid, and it buries the gesture.
+   // Nothing painted, nothing rode, nothing rastered -> no line.
+   if(g_ppPaintN==0 && g_ppRideN==0 && g_ppRasterN==0 && g_ppRedrawN==0) return;
    string s="[PANP] n="+IntegerToString((int)g_ppPaintN)+
             " ride="+IntegerToString((int)g_ppRideN)+
             " rast="+IntegerToString((int)g_ppRasterN)+

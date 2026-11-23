@@ -799,6 +799,27 @@ void OnChartEvent(const int id,
    // pure garbage for the same silence. The total is hoisted first and the
    // message is built only when it will actually print: identical log lines,
    // zero steady-state strings. Same gate in the Lite entry.
+   // P-FOCUS (2026-11-23, TEMPORARY): ONE LINE PER STEP-B GESTURE EVENT, into
+   // TH3_FOCUS.txt and NOT into the journal. The question is «فقط این step b مشکل
+   // داره» and the only honest answer is the interval the hand actually gets between
+   // two of its own events (`gap`) next to what each half of the event cost. Placed
+   // after EVERY writer of the event (the pump, the bridge, the frame), so the four
+   // numbers add up to the whole event and the gap is the leftover the thread kept.
+   if((id == CHARTEVENT_OBJECT_DRAG && sparam == TH3_BASE_EDITOR) ||
+      (id == CHARTEVENT_MOUSE_MOVE && TH3BaseBandDragViewOwned()))
+   {
+      static uint s_bdPrevMs = 0;
+      const uint bdNow = GetTickCount();
+      const uint bdGap = (s_bdPrevMs == 0) ? 0u : (bdNow - s_bdPrevMs);
+      s_bdPrevMs = bdNow;
+      FocusLog("[BDEV] id=" + IntegerToString(id) +
+               " gap=" + IntegerToString((int)bdGap) +
+               " ind=" + IntegerToString((int)((p4u1 - p4u0) / 1000)) +
+               " ui=" + IntegerToString((int)((p4u2 - p4u1) / 1000)) +
+               " strip=" + IntegerToString((int)((p4u3 - p4u2) / 1000)) +
+               " frame=" + IntegerToString((int)p4e) +
+               " asked=" + IntegerToString(p4fr));
+   }
    uint p4tot = p4a + p4b + p4c + p4e;
    if(p4tot >= P_P4_EVENT_WARN_MS)
       P4ReportSlow("chart event " + P4EventName(id) + "(id=" + IntegerToString(id) + ") [indicator=" +
@@ -839,8 +860,10 @@ void OnTimer()
     // P-PERF-110c (2026-10-17): a TF-switch attach defers the legacy tool
     // restores (leg upgrade + TH3 pattern restore) to this first 250 ms frame,
     // so the ladder family paints at ~100 ms and the tools follow invisibly.
-    uint _p_a = CompatUsNow();
-    TailRestoreDeferred();
+    uint _p_a = CompatUsNow();
+
+    TailRestoreDeferred();
+
     uint _p_b = CompatUsNow();
     // P-UI-113-OFF (2026-09-23): no fast window — every tick is housekeeping.
 
@@ -849,7 +872,8 @@ void OnTimer()
     // MT4 paints when the event handler returns — a Sleep in the press froze the
     // terminal for a second and showed nothing. One comparison per 250 ms, and
     // the first line of the function so a still chart settles the label.
-    TH3RecorderFlashTick();
+    TH3RecorderFlashTick();
+
     uint _p_c = CompatUsNow();
 
     // P-BK-124 (ported from MT4): age out the knot capture's one-second flash.
@@ -862,7 +886,8 @@ void OnTimer()
     // the chart also fires a chart-change event (which invalidates immediately);
     // this line covers a missed notification and costs two terminal reads per
     // quarter second instead of two per hit-test item.
-    CircUIMetricsInvalidate();
+    CircUIMetricsInvalidate();
+
     uint _p_d = CompatUsNow();
 
     // P-UI-140: and the orb's and the chip's PLACES are re-derived from their
@@ -872,7 +897,8 @@ void OnTimer()
     // changed; the work runs only when the box really is a different box. The
     // CHART_CHANGE branch calls the same function first, so this line is the
     // safety net behind a missed notification — the exact shape of the line above.
-    CircHomesRefresh();
+    CircHomesRefresh();
+
     uint _p_e = CompatUsNow();
 
     // FIX: If indicator is not yet fully initialized (e.g. waiting for history),
@@ -888,11 +914,16 @@ void OnTimer()
     CoopOwe(COOP_JOB_OBJ_CLEANUP);
     CoopOwe(COOP_JOB_LABEL_EXPIRY);
     CoopOwe(COOP_JOB_STATUS_TEXT);
-    uint _s_pre = CompatUsNow() - _s_all;
-    static uint _pMaxTail=0,_pMaxFlash=0,_pMaxMet=0,_pMaxHomes=0;
-    if(_p_b-_p_a>_pMaxTail) _pMaxTail=_p_b-_p_a;
-    if(_p_c-_p_b>_pMaxFlash) _pMaxFlash=_p_c-_p_b;
-    if(_p_d-_p_c>_pMaxMet) _pMaxMet=_p_d-_p_c;
+    uint _s_pre = CompatUsNow() - _s_all;
+
+    static uint _pMaxTail=0,_pMaxFlash=0,_pMaxMet=0,_pMaxHomes=0;
+
+    if(_p_b-_p_a>_pMaxTail) _pMaxTail=_p_b-_p_a;
+
+    if(_p_c-_p_b>_pMaxFlash) _pMaxFlash=_p_c-_p_b;
+
+    if(_p_d-_p_c>_pMaxMet) _pMaxMet=_p_d-_p_c;
+
     if(_p_e-_p_d>_pMaxHomes) _pMaxHomes=_p_e-_p_d;
     CoopPump();
     uint _s_coop = CompatUsNow() - _s_all - _s_pre;
@@ -983,9 +1014,12 @@ void OnTimer()
            Print("[TMRP] tot=", (int)(_tmD / 1000), "ms refresh=", (int)(_s_ref / 1000),
                  " pre=", (int)(_s_pre / 1000), " coop=", (int)(_s_coop / 1000),
                  " bridge=", (int)(_s_bridge / 1000), " kit=", (int)(_s_kit / 1000),
-                 " sweeps=", (int)(_s_sweep / 1000),
-                 " | max tail=", (int)(_pMaxTail/1000), " flash=", (int)(_pMaxFlash/1000),
-                 " met=", (int)(_pMaxMet/1000), " homes=", (int)(_pMaxHomes/1000));
+                 " sweeps=", (int)(_s_sweep / 1000),
+
+                 " | max tail=", (int)(_pMaxTail/1000), " flash=", (int)(_pMaxFlash/1000),
+
+                 " met=", (int)(_pMaxMet/1000), " homes=", (int)(_pMaxHomes/1000));
+
            _pMaxTail=0;_pMaxFlash=0;_pMaxMet=0;_pMaxHomes=0;
          }
       }
