@@ -4705,7 +4705,7 @@ void TH3BaseEditorOnDrag()
     if(pip <= 0) pip = Point;
     double bpips = TH3BasePipsFromPrices(a, b, pip);
     _fRead = CompatUsNow() - _fT0 - _fLock;
-    if(bpips <= 0) return;
+    if(bpips <= 0) return;   // an inverted box has no ladder to step
     //=========================================================================
     // P-PERF-199 (2026-11-23) — THE BOX MOVES IN TWO WAYS, AND ONLY ONE WAS
     // WATCHED.
@@ -4733,10 +4733,33 @@ void TH3BaseEditorOnDrag()
     // The geometry half is read against the anchors the LAST RENDER consumed
     // (TH3Tool_BandLadder's own memo), so a still frame still costs a compare.
     //=========================================================================
+    //-------------------------------------------------------------------------
+    // P-PERF-201 (2026-11-23) — NO DUST TEST ON THIS CHANNEL: THE EVENT **IS**
+    // THE DRAG'S CADENCE.
+    //
+    // The round above replaced the height-only dust test with a height-OR-
+    // geometry test. The next live test (`04:01`) showed it still returning:
+    //   [BDEV] id=10 gap=15 ind=1 ui=0 strip=0 frame=0 asked=0   (x18 in 330ms)
+    //   [BDR]  win=1078ms steps=0 ... paints=0 budget=16ms geo_avg=0us
+    //   [BD]   pts=0 box=189.8 lock=0 read=1 save=0 rung=0 upd=0 tot=2
+    // i.e. the terminal fires the event every ~15ms — 64/s, the full mouse rate,
+    // nothing like the 93ms outlier — and eighteen of them in a row asked for no
+    // frame because the probe compared two reads taken ~1ms apart and found them
+    // equal. The anchors arrive from the terminal on its own commit pace, NOT in
+    // step with the event, so a gate that asks `did it change since the last
+    // event` answers `no` on almost every event and the ladder re-steps only on
+    // the few that straddle a commit. That is the reported shape, exactly: the
+    // lines (which the terminal itself repaints during a native drag) move with
+    // the hand and the bands arrive a step late.
+    //
+    // MT4 has no such gate because it has no such event: the drag moves the
+    // object and the next tick re-steps it. So there is no gate here either —
+    // the render call below IS the gate, and it already returns on its own memo
+    // when the anchors and the box are unchanged (`s_th3BxlKey`), so a genuinely
+    // still frame costs a few compares and writes nothing. Height (resize) still
+    // decides the SAVE, and only a real height change saves a number.
+    //-------------------------------------------------------------------------
     const bool pipsMoved = (MathAbs(bpips - g_th3BaseRangePips) >= 0.5);
-    const bool geoMoved  = (ta != s_th3BxlT1 || tb != s_th3BxlT2 ||
-                            a  != s_th3BxlP1 || b  != s_th3BxlP2);
-    if(!magnetSettled && !pipsMoved && !geoMoved) return;   // dust
     TH3BaseLadderHandTouch();   // P-PERF-200: the box is moving — the render owns its frame
     if(pipsMoved) g_th3BaseRangePips = bpips;
     uint _fS = CompatUsNow();

@@ -522,10 +522,35 @@ SZoneCreationResult CreateZone(const SZoneCreationRequest &request)
         bool geometryChanged = !inCache || (cache.lastPrice != request.topPrice || cache.lastPrice2 != request.bottomPrice ||
                                            cache.lastTime1 != startTime || cache.lastTime2 != endTime);
         if(geometryChanged) {
-            ObjectSetDouble(0, request.name, OBJPROP_PRICE1, request.topPrice);
-            ObjectSetDouble(0, request.name, OBJPROP_PRICE2, request.bottomPrice);
-            ObjectSetInteger(0, request.name, OBJPROP_TIME1, startTime);
-            ObjectSetInteger(0, request.name, OBJPROP_TIME2, endTime);
+            //=================================================================
+            // P-PERF-201 (2026-11-23) — A BAND MOVES WITH `ObjectMove`, LIKE
+            // THE EDGE THAT IS DRAWN ON IT.
+            //
+            // Reported, and it is the most precise report of the whole cycle:
+            // «خطها حرکت میکنه زونها با تاخیر میاد سرجایش» — the LINES follow the
+            // hand, the BANDS arrive late. The two halves of one zone take two
+            // different writers, and that asymmetry IS the lag:
+            //   * the edge segments (`_B_Top` / `_B_Bottom`, what the eye reads as
+            //     the lines) are moved by `CreateOrUpdateZoneBorder` with
+            //     `ObjectMove` — one call, both anchors, applied as one move;
+            //   * the band (the filled rectangle) was moved with four separate
+            //     guarded setters (`OBJPROP_PRICE1/PRICE2` then
+            //     `OBJPROP_TIME1/TIME2`).
+            // On MT4 that quartet is four local memory writes and the rectangle is
+            // redrawn from the last state — which is why this is smooth there. On
+            // MT5 those four are four ENQUEUED commands that the memo may skip
+            // (P-PERF-156: a value it believes the terminal already holds is never
+            // enqueued again), and a rectangle whose axes land in separate commands
+            // is re-projected by the terminal from a mix of old and new when the
+            // queue drains under a drag. The band therefore sat still and caught up
+            // in a jump — exactly «با تاخیر میاد سرجایش».
+            //
+            // `ObjectMove` is the ONE move primitive on this chart that is already
+            // proven to land on every step, because the edge beside the band has
+            // been using it all along. Same anchors, same prices, one command.
+            //=================================================================
+            ObjectMove(0, request.name, 0, startTime, request.topPrice);
+            ObjectMove(0, request.name, 1, endTime,   request.bottomPrice);
         }
     }
     
