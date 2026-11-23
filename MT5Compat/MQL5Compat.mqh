@@ -2152,8 +2152,22 @@ static int  s_cfWorst   = 0;       // worst N since the last read
 // carrying hundreds of objects and three full-chart bitmap layers.
 ulong g_ppRedrawUs=0; uint g_ppRedrawN=0;
 static ulong s_ppRedrawT0=0;
+// P-TH3-BAND-12 (2026-11-23): the WORST single paint of the current second, and
+// the reader that hands it to the [mvus-avg] ledger. The sum above answers "what
+// does a frame cost on average"; the worst one answers "what does the hand feel
+// when a frame lands", which is the number the complaint is about.
+uint g_ppPaintMaxMs=0;
 void PPanProbeRedraw(const ulong t0){ s_ppRedrawT0=t0; }
-void PPanProbeRedrawDone(const ulong t1){ if(s_ppRedrawT0==0) return; g_ppRedrawUs+=t1-s_ppRedrawT0; g_ppRedrawN++; s_ppRedrawT0=0; }
+void PPanProbeRedrawDone(const ulong t1)
+{
+   if(s_ppRedrawT0==0) return;
+   const ulong us = t1-s_ppRedrawT0;
+   g_ppRedrawUs+=us; g_ppRedrawN++;
+   const uint ms = (uint)(us/1000);
+   if(ms > g_ppPaintMaxMs) g_ppPaintMaxMs = ms;
+   s_ppRedrawT0=0;
+}
+uint PPanPaintMaxMs() { const uint v = g_ppPaintMaxMs; g_ppPaintMaxMs = 0; return v; }
 
 // Opens the scope. Called ONCE per OnChartEvent, before the first handler, on
 // the same line region as `g_inChartEvent = true` (P-PERF-34's scope).

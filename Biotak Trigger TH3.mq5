@@ -712,10 +712,32 @@ void OnChartEvent(const int id,
                  " ui=", (int)(s_anUi / s_anN),
                  " strip=", (int)(s_anStrip / s_anN),
                  " gmax=", (int)s_anGapMax,
-                 " tmr=", (int)(DiagUsTimerMax() / 1000));
+                 " tmr=", (int)(DiagUsTimerMax() / 1000),
+                 // P-TH3-BAND-12 (2026-11-23) — THE ONE TERM NOBODY HAD MEASURED.
+                 //
+                 // The elimination that led here, from this very ledger (12:27-12:28,
+                 // XAUUSDb M1, a live drag):
+                 //   [mvus-avg] tot=0..11          <- our handler is NOT the lag
+                 //   [mvus-avg] gmax=94..437       <- the hand gets 2-10 moves a second
+                 //   [W][PERF] ... indicator=62..63 <- but some single events cost 62 ms
+                 // tot is the average of the whole handler, so the handler cannot be
+                 // both 1 ms and 62 ms: the 62 ms events are WAITING, not computing.
+                 //
+                 // `g_ppRedrawUs`/`g_ppRedrawN` (MQL5Compat, P-PANP) time the terminal's
+                 // own `ChartRedraw` inside CompatFrameEnd — the full-chart paint of a
+                 // chart carrying 413-421 objects and 28 bitmap layers. They have been
+                 // accumulated since P-PANP and NEVER READ: the one cost that is paid on
+                 // every delivered frame had no line in any ledger. `paint=` is that
+                 // number, average and worst, per second.
+                 " paint=", (int)(g_ppRedrawN > 0 ? (g_ppRedrawUs / g_ppRedrawN / 1000) : 0),
+                 "/", (int)PPanPaintMaxMs(),
+                 " pn=", (int)g_ppRedrawN);
         s_anGate = s_anNow; s_anN = 0; s_anTot = 0; s_anInd = 0; s_anRay = 0;
         s_anAbcd = 0; s_anHs = 0; s_anKnot = 0; s_anLeg = 0; s_anCp = 0;
         s_anUi = 0; s_anStrip = 0; s_anGapMax = 0;
+        // P-TH3-BAND-12: the paint counters are per-second too, or `paint=` would
+        // report the whole session's average and never move.
+        g_ppRedrawUs = 0; g_ppRedrawN = 0; PPanPaintMaxMs();
      }
   }
   g_inChartEvent = false;  // P-PERF-40: A USER ACTION SETTLES THE FRAME IT OWED — IN THE SAME EVENT.

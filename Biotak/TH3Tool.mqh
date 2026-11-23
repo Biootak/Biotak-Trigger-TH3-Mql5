@@ -4907,7 +4907,15 @@ void TH3BandDragStepWitness(bool moved, uint usGeo, uint usRender)
     } else s_bdS_Skip++;
     uint elapsed = now - s_bdS_Win;
     if(elapsed < 1000) return;
-    FocusLog(StringFormat("[BDR] win=%dms steps=%d skip=%d paints=%d budget=%dms geo_avg=%dus rend_avg=%dus rend_max=%dus rend_tot=%dms | obj=%d",
+    // P-TH3-BAND-12 (2026-11-23): Print, NOT FocusLog. FocusLog is a NOP unless
+    // `g_hotProbeOn` is on, and that flag also re-arms the per-event DISK writers
+    // P-PERF-213 removed — so the drag's own witness has been silent since, and
+    // the last three rounds of this fix were diagnosed without it. One line a
+    // second into the journal's RAM buffer costs nothing measurable and is the
+    // only place `paints=` (frames actually delivered during the gesture) is
+    // visible. `paint=` in [mvus-avg] is the terminal's own cost of one of them.
+    if(g_usProbeOn)
+    Print(StringFormat("[BDR] win=%dms steps=%d skip=%d paints=%d budget=%dms geo_avg=%dus rend_avg=%dus rend_max=%dus rend_tot=%dms | obj=%d",
                           (int)elapsed, s_bdS_N, s_bdS_Skip, (int)DragFramePaintCount(),
                           (int)DragFrameBudgetMs(),
                           s_bdS_N > 0 ? (int)(s_bdS_Geo / s_bdS_N) : 0,
