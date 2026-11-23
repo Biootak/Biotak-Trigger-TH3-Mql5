@@ -286,44 +286,14 @@ int OnInit()
 #ifdef BIOTAK_RENDER_ENGINE
         RBridgeInit();
 #endif
-        // [BXP] TEMPORARY (2026-11-22): the live box-resize step, measured with no
-        // hand. It calls the SAME writers the drag stream calls (TH3BaseEditorShow +
-        // TH3BaseLadderRender) twenty times while the height changes, then sweeps.
-        // It runs AFTER RBridgeInit so the canvas answer (P-PERF-208) is measured
-        // too, and it times the pump of the event path as part of the step: on a
-        // canvas build the commit only stages, the raster is the pump's work.
-        {
-           double pp = GetCachedPipSize(); if(!(pp > 0.0)) pp = Point;
-           datetime tA = iTime(_Symbol, _Period, 20), tB = iTime(_Symbol, _Period, 0);
-           double   cc = iClose(_Symbol, _Period, 0);
-           if(tA > 0 && tB > 0 && cc > 0.0 && pp > 0.0)
-           {
-              s_bxProfBandUs = 0; s_bxProfRungUs = 0; s_bxProfCapUs = 0; s_bxProfN = 0;
-              TH3BaseEditorShow(tA, cc + 10.0 * pp, tB, cc - 10.0 * pp);
-              TH3BaseLadderRender();
-              uint totUs = 0, maxUs = 0;
-              for(int i = 1; i <= 20; i++)
-              {
-                 double hh = (10.0 + i) * pp;
-                 uint t0 = (uint)GetMicrosecondCount();
-                 TH3BaseEditorShow(tA, cc + 0.5 * hh, tB, cc - 0.5 * hh);
-                 TH3BaseLadderRender();
-                 #ifdef BIOTAK_RENDER_ENGINE
-                 if(RBridgeActive()) RBridgePump(IsIndicatorHidden(), g_linesVisible, inpShowMidZones);
-                 #endif
-                 uint d = (uint)GetMicrosecondCount() - t0;
-                 totUs += d; if(d > maxUs) maxUs = d;
-              }
-              Print("[BXP] step avg=", (int)(totUs / 20 / 1000), "ms max=", (int)(maxUs / 1000),
-                    "ms | band=", (int)(s_bxProfBandUs / 20 / 1000),
-                    " rung=", (int)(s_bxProfRungUs / 20 / 1000),
-                    " cap=", (int)(s_bxProfCapUs / 20 / 1000),
-                    " canvas=", (int)(RBridgeActive() ? 1 : 0),
-                    " n=", (int)s_bxProfN);
-              TH3BaseLadderSweep();
-              ObjectDelete(0, TH3_BASE_EDITOR);
-           }
-        }
+        // P-TH3-BAND-11 (2026-11-23): THE ATTACH-TIME "[BXP] step" RIG IS GONE.
+        // It built a box on every attach, resized it twenty times and swept it, so
+        // a diagnostic could price the ladder's writes without a hand. The price
+        // it paid was a real box creation + 20 full ladder passes + one Print on
+        // EVERY terminal start, on the thread the user is waiting on — and the
+        // numbers it produced are now in the commits it justified. The module it
+        // measured is rewritten (zero reads on a still frame, twelve objects), so
+        // the rig cannot be re-armed against it without writing new counters.
         // P-UI-114: right-click era deleted — terminal menu untouched, strip on
         // LEFT hold (DrawStrip.mqh).
         ChartRedraw();

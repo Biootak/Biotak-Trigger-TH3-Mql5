@@ -4378,10 +4378,6 @@ double TH3BaseMagnetPrice(const datetime t, const double price)
    double out = MagnetSnapPriceAt(t, price, g_magnetSensitivityPips,
                                   MAGNET_SNAP_OHLC, distPx, which);
    if(which < 0 || out == price) return price;
-   TH3BaseLadderWitness("[P-TH3-BAND-09] magnet which=" + IntegerToString(which) +
-                        " px=" + DoubleToString(distPx, 1) +
-                        " from=" + DoubleToString(price, GetCachedDigits()) +
-                        " to=" + DoubleToString(out, GetCachedDigits()));
    return out;
 }
 
@@ -4423,14 +4419,6 @@ bool TH3BaseBandMagnetSettle()
    double top = MathMax(a, b), bot = MathMin(a, b);
    if(TH3BasePipsFromPrices(top, bot, pip) < 1.0) return false;
    TH3BaseEditorShow(t1, top, t2, bot);
-   double ra = ObjectGetDouble(0, TH3_BASE_EDITOR, OBJPROP_PRICE, 0);
-   double rb = ObjectGetDouble(0, TH3_BASE_EDITOR, OBJPROP_PRICE, 1);
-   TH3BaseLadderWitness("[P-TH3-BAND-09] settle side=" + (aMoved ? "top" : "bot") +
-                        " which=" + IntegerToString(which) +
-                        " px=" + DoubleToString(distPx, 1) +
-                        " to=" + DoubleToString(snapped, GetCachedDigits()) +
-                        " read=" + DoubleToString(ra, GetCachedDigits()) + "/" +
-                                  DoubleToString(rb, GetCachedDigits()));
    return true;
 }
 
@@ -4902,6 +4890,13 @@ static uint s_bdS_Win  = 0;   // window open
 
 void TH3BandDragStepWitness(bool moved, uint usGeo, uint usRender)
 {
+    // P-TH3-BAND-11 (2026-11-23): the per-layer counters this line used to
+    // report (`in[band=.. rung=.. cap=..]`) were the OLD module's own globals and
+    // went with it; `abl=` went with the ablation switch in EventHandlers. What
+    // is left is the only number this witness ever needed: how often the hand's
+    // net found the box moved, and what the render cost when it did. FocusLog is
+    // a NOP unless `g_hotProbeOn` is on (P-PERF-213), so a shipped chart pays a
+    // few compares and writes no file.
     uint now = GetTickCount();
     if(s_bdS_Win == 0) s_bdS_Win = now ? now : 1;
     if(moved) {
@@ -4912,19 +4907,14 @@ void TH3BandDragStepWitness(bool moved, uint usGeo, uint usRender)
     } else s_bdS_Skip++;
     uint elapsed = now - s_bdS_Win;
     if(elapsed < 1000) return;
-    FocusLog(StringFormat("[BDR] win=%dms steps=%d skip=%d paints=%d budget=%dms geo_avg=%dus rend_avg=%dus rend_max=%dus rend_tot=%dms | in[band_avg=%dus rung_avg=%dus cap_avg=%dus] obj=%d",
+    FocusLog(StringFormat("[BDR] win=%dms steps=%d skip=%d paints=%d budget=%dms geo_avg=%dus rend_avg=%dus rend_max=%dus rend_tot=%dms | obj=%d",
                           (int)elapsed, s_bdS_N, s_bdS_Skip, (int)DragFramePaintCount(),
                           (int)DragFrameBudgetMs(),
                           s_bdS_N > 0 ? (int)(s_bdS_Geo / s_bdS_N) : 0,
                           s_bdS_N > 0 ? (int)(s_bdS_Ren / s_bdS_N) : 0,
                           (int)s_bdS_RenMx, (int)(s_bdS_Ren / 1000),
-                          s_bxProfN > 0 ? (int)(s_bxProfBandUs / s_bxProfN) : 0,
-                          s_bxProfN > 0 ? (int)(s_bxProfRungUs / s_bxProfN) : 0,
-                          s_bxProfN > 0 ? (int)(s_bxProfCapUs  / s_bxProfN) : 0,
-                          (int)ObjectsTotalReal(0, -1, -1)) +
-                          " abl=" + IntegerToString(g_th3AblMode));  // P-PERF-207 (TEMPORARY)
+                          (int)ObjectsTotalReal(0, -1, -1)));
     DragFramePaintReset();
-    s_bxProfBandUs = 0; s_bxProfRungUs = 0; s_bxProfCapUs = 0; s_bxProfN = 0;
     s_bdS_N = 0; s_bdS_Skip = 0; s_bdS_Geo = 0; s_bdS_Ren = 0; s_bdS_RenMx = 0;
     s_bdS_Win = now;
 }
@@ -5275,28 +5265,23 @@ void OnABCDMouseEvent(int id, long lparam, double dparam, string sparam) {
             // got (and the pass IS cheap now: 1.4 ms, 64 us of it band writes).
             //
             // The cursor is the one thing that arrives at the hand's rate, so the
-            // render is now told where the hand is (`TH3BaseLadderLeadCursor`) and
-            // re-derives from PUBLISHED + (cursor - cursor at that publish). That
-            // lead is zero the instant the terminal publishes, so it corrects and
-            // never accumulates, and on a terminal that publishes per move it is
-            // invisible. It is sampled only while a hand is on the box (the 400 ms
-            // window the published change stamps), so a resting chart pays nothing.
-            // P-PERF-211: THE HAND'S CHANNEL ASKS THE CHART NOTHING.
-            // The lead's price used to cost one `ChartXYToTimePrice` PER MOVE and
-            // the anchors four more `ObjectGet` — five synchronous round trips a
-            // move, each worth a display frame on a chart the terminal is
-            // painting (the ledger's 78 ms bucket, 64 times a second). The view
-            // is held for the whole gesture, so two conversions calibrate the
-            // pixel->price map once and every later move is arithmetic; the
-            // anchors belong to `OBJECT_DRAG`, which reads them and seeds the
-            // render, so this channel only re-reads them as a 250 ms net.
-            if(TH3BaseLadderHandLive())
-            {
-                if(!TH3BaseLadderLeadMapOk()) TH3BaseLadderLeadMapCalib((int)dparam);
-                const double _cp = TH3BaseLadderLeadPriceAtY((int)dparam);
-                if(_cp > 0.0) TH3BaseLadderLeadCursor(_cp);
-            }
-            else TH3BaseLadderLeadMapDrop();   // the next gesture recalibrates
+            // P-TH3-BAND-11 (2026-11-23) — THE LEAD IS GONE, AND SO IS THIS
+            // BRANCH'S SECOND WRITER.
+            //
+            // P-PERF-205 extrapolated the box from the cursor, P-PERF-211 moved
+            // the calibration off the move stream, and between them they bought
+            // this file a pixel->price map, a hand window, a lead and a settle —
+            // machinery that re-derived a ladder the terminal was already telling
+            // us about, and that twice left the picture one step behind the hand
+            // («بازهم کند هستش»).
+            //
+            // This branch is now the NET only: four reads at 4 Hz, and only while
+            // a hand can be on the box (the 400 ms window the terminal's own
+            // OBJECT_DRAG stamps). The terminal's OBJECT_DRAG channel is the
+            // gesture's real cadence on MT5 — measured at ~64/s, P-PERF-201 — and
+            // it hands its anchors to the render, so nothing here has to guess
+            // where the hand is. A resting chart with a box on it never enters
+            // this block at all.
             static uint s_bxlProbeMs = 0;
             const uint _nwMs = GetTickCount();
             bool _gMoved = false;
@@ -5307,9 +5292,7 @@ void OnABCDMouseEvent(int id, long lparam, double dparam, string sparam) {
                 _gMoved = TH3BaseLadderGeometryMoved();   // the net, 4/s
             }
             uint _gt1 = (uint)GetMicrosecondCount();
-            // P-PERF-205: a lead is a frame the hand can see even when the terminal
-            // has published nothing new — that is the whole point of it.
-            if(_gMoved || TH3BaseLadderLeadPrice() != 0.0)
+            if(_gMoved)
             {
                 uint _rt0 = (uint)GetMicrosecondCount();
                 TH3BaseLadderRender();
