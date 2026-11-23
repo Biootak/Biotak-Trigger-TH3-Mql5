@@ -125,6 +125,52 @@ uint     s_th3BxlProbeMs = 0;   // when the seed was taken — a seed is fresh o
 uint     s_th3BxlAliveMs = 0;   // when the family-alive heal last asked the chart
 uint     s_th3BxlRendMs  = 0;   // when this memo last described the LIVE box
 
+//=============================================================================
+// P-PERF-205 (2026-11-23) — THE BOX THE TERMINAL **PAINTS** AND THE BOX IT
+// **PUBLISHES** ARE NOT THE SAME BOX.
+//
+// Every round before this one tuned the wrong end. The renders are cheap now
+// (MEASURED: rend_avg=1450us, band_avg=64us, rung_avg=259us), the frames are
+// cheap (avgMs=10 maxMs=16), the writes are single `ObjectMove`s — and the
+// ladder still trails the hand. The remaining number is the input itself:
+//
+//   [BDR] win=1031ms steps=3 skip=24
+//
+// i.e. ~27 held MOUSE_MOVEs arrived in that second and the box's published
+// anchors (ObjectGetDouble PRICE0/1, which the memo deliberately never caches)
+// had changed on only THREE of them. The terminal drags the rectangle at the
+// mouse rate — it is the terminal's own gesture and the user sees it move — but
+// it publishes the new OBJPROP_TIME/PRICE to the indicator script at its own
+// commit pace. So the rungs and bands CANNOT be re-derived faster than that
+// pace, however fast the pass is: they are waiting for a number, not for CPU.
+// That is also why this tree cannot reproduce MT4's feel by tuning: MT4 has no
+// such gap, it hands the drag over at the mouse rate.
+//
+// So the ladder stops waiting for the publish. While the hand is on the box
+// (`TH3BaseLadderHandLive`, the 400 ms window any published change stamps), the
+// pass renders from the PUBLISHED box plus the hand's own displacement SINCE
+// that publish — the cursor price the move stream already carries, minus the
+// cursor price at the moment the published anchors last moved. Nothing is
+// guessed and nothing accumulates: every publish restarts the window at zero,
+// so the lead is bounded by one commit interval and the picture snaps onto the
+// truth several times a second. On a machine that publishes at the mouse rate
+// the lead is ~0 and this code cannot be seen at all.
+//
+// The lead is a PRICE offset only (a vertical lead is the gesture the report is
+// about, and a bar-quantised time lead would step a whole M1 bar at a time), it
+// is refused while the box's HEIGHT is changing (a resize is not a move: the two
+// anchors do not travel together), and the probe's memo keeps the PUBLISHED
+// anchors so `TH3BaseLadderGeometryMoved` can never mistake our own lead for the
+// terminal having caught up.
+//=============================================================================
+double   s_th3BxlLeadCurP  = 0.0;   // cursor price at the latest held move
+double   s_th3BxlLeadRefP  = 0.0;   // cursor price when the published box last moved
+double   s_th3BxlLeadPubP1 = 0.0;   // the published box at that moment
+double   s_th3BxlLeadPubP2 = 0.0;
+double   s_th3BxlLeadH    = 0.0;    // its height, so a resize can be told from a move
+bool     s_th3BxlLeadOn    = false; // a published box has been seen (the window is armed)
+bool     s_th3BxlLeadMove  = false; // ... and it is TRAVELLING, not being resized
+
 // A pass asked for in the same frame as one that already ran has nothing to add:
 // the memo it would rebuild is the memo that is already there. This is the guard
 // `UpdateAllTH3Objects` uses, because the drag body calls it right after the
@@ -149,6 +195,28 @@ void TH3BaseLadderSeedAnchors(const datetime t1, const datetime t2,
    s_th3BxlProbeT1 = t1; s_th3BxlProbeT2 = t2;
    s_th3BxlProbeP1 = p1; s_th3BxlProbeP2 = p2;
    s_th3BxlProbeMs = GetTickCount();
+   // P-PERF-205: BOTH channels (the move stream's probe and the terminal's own
+   // OBJECT_DRAG body) hand their published anchors over HERE, so this is the one
+   // place that can tell a NEW published box from the same one re-read. A new box
+   // restarts the hand's lead window at zero — that is what keeps the lead bounded
+   // instead of growing into a guess. A box whose HEIGHT moved is a resize, and a
+   // resize never leads (its two anchors do not travel together).
+   if(p1 > 0.0 && p2 > 0.0)
+   {
+      const double h = MathAbs(p1 - p2);
+      double pip = GetCachedPipSize();
+      if(!(pip > 0.0)) pip = Point;
+      const double tol = 0.5 * pip;
+      const bool fresh = (p1 != s_th3BxlLeadPubP1 || p2 != s_th3BxlLeadPubP2);
+      if(fresh)
+      {
+         s_th3BxlLeadMove  = (s_th3BxlLeadH <= 0.0 || MathAbs(h - s_th3BxlLeadH) <= tol);
+         s_th3BxlLeadH     = h;
+         s_th3BxlLeadPubP1 = p1; s_th3BxlLeadPubP2 = p2;
+         s_th3BxlLeadRefP  = s_th3BxlLeadCurP;   // the lead is measured FROM here
+         s_th3BxlLeadOn    = (s_th3BxlLeadRefP > 0.0);
+      }
+   }
 }
 
 // P-TH3-BAND-07 — THE WITNESS NO BUILD SWITCH CAN COMPILE AWAY (P-UI-230-W's shape,
@@ -215,6 +283,35 @@ bool TH3BaseLadderHandLive()
    const uint now = GetTickCount();
    if(now < s_th3BxlHandMs) return true;                 // wrap-safe
    return (now - s_th3BxlHandMs) <= TH3_BXL_HAND_MS;
+}
+
+// P-PERF-205 — WHERE THE HAND IS, fed by the move stream, and HOW FAR IT HAS
+// TRAVELLED since the terminal last published the box. Both are cheap; the
+// second is the whole fix: it is the distance the terminal has not told us yet.
+void TH3BaseLadderLeadCursor(const double cp)
+{
+   if(cp > 0.0 && MathIsValidNumber(cp)) s_th3BxlLeadCurP = cp;
+}
+
+// The lead, in price, for the pass about to run. Zero whenever the hand is not
+// on the box (the 400 ms window), the gesture is a resize, or nothing has been
+// published yet to measure from — i.e. exactly the cases where leading would be
+// an invention rather than a correction.
+#define TH3_BXL_LEAD_MAX_BOXES 4.0   // a lead beyond four box heights is not a hand
+double TH3BaseLadderLeadPrice()
+{
+   if(!s_th3BxlLeadOn || !s_th3BxlLeadMove) return 0.0;
+   if(!TH3BaseLadderHandLive()) return 0.0;
+   if(!(s_th3BxlLeadCurP > 0.0) || !(s_th3BxlLeadRefP > 0.0)) return 0.0;
+   double lead = s_th3BxlLeadCurP - s_th3BxlLeadRefP;
+   if(lead == 0.0) return 0.0;
+   const double box = MathAbs(s_th3BxlLeadPubP1 - s_th3BxlLeadPubP2);
+   if(!(box > 0.0)) return 0.0;
+   const double cap = TH3_BXL_LEAD_MAX_BOXES * box;
+   if(MathAbs(lead) > cap) lead = (lead > 0.0 ? cap : -cap);
+   int digits = GetCachedDigits();
+   if(digits < 0) digits = 0;
+   return NormalizeDouble(lead, digits);
 }
 
 // Did the hand move the box since the ladder was last rendered? The band's LIVE
@@ -402,6 +499,15 @@ void TH3BaseLadderRender()
    s_th3BxlProbeOk = false;                  // one shot: never outlive the pass that earned it
    if(t1 <= 0 || t2 <= 0 || p1 <= 0.0 || p2 <= 0.0) { TH3BaseLadderSweep(); return; }
 
+   // P-PERF-205 — THE HAND LEADS THE PUBLISHED BOX (see the state's own note at
+   // the top of this file). `pubP1/pubP2` are what the terminal SAYS; `p1/p2` are
+   // what this pass DRAWS, and the difference is the commit the terminal has not
+   // made yet. Keeping the two apart is what lets the probe below stay honest:
+   // the memo it compares against stores the PUBLISHED pair, never the led one.
+   const double pubP1 = p1, pubP2 = p2;
+   const double leadP = TH3BaseLadderLeadPrice();
+   if(leadP != 0.0) { p1 += leadP; p2 += leadP; }
+
    double top    = MathMax(p1, p2);
    double bot    = MathMin(p1, p2);
    double box    = top - bot;                 // P: the box IS the band
@@ -422,7 +528,7 @@ void TH3BaseLadderRender()
    // P-TH3-BAND-07: the anchors this pass is about to render FROM are the ones the
    // move-stream probe will compare against. Stored before the memo returns, so a
    // still frame leaves them correct too.
-   s_th3BxlT1 = t1; s_th3BxlT2 = t2; s_th3BxlP1 = p1; s_th3BxlP2 = p2;
+   s_th3BxlT1 = t1; s_th3BxlT2 = t2; s_th3BxlP1 = pubP1; s_th3BxlP2 = pubP2;
    // P-PERF-204: from here the memo describes the LIVE box, so a second pass asked
    // for in the same frame (UpdateAllTH3Objects does exactly that — the drag body
    // calls both) can answer "already current" without buying the read again.

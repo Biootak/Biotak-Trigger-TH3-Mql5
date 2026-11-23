@@ -5234,10 +5234,39 @@ void OnABCDMouseEvent(int id, long lparam, double dparam, string sparam) {
             // branch - one read-and-compare plus one render per held MOUSE_MOVE.
             // Timed here, reported as one averaged line a second, silent when
             // the button is up.
+            // P-PERF-205 (2026-11-23) — THE HAND'S OWN WHERENESS, AND THE REASON
+            // THIS BRANCH NO LONGER WAITS FOR THE TERMINAL TO CATCH UP.
+            //
+            // MEASURED (TH3_FOCUS_XAUUSDb_15, 05:54): `[BDR] steps=3 skip=24` —
+            // ~27 held moves a second, and the box's PUBLISHED anchors (the only
+            // thing `TH3BaseLadderGeometryMoved` can compare) had changed on three
+            // of them. The terminal paints its own dragged rectangle at the mouse
+            // rate and publishes the new OBJPROP_TIME/PRICE on its own commit pace,
+            // so a ladder re-derived from those reads cannot be smoother than the
+            // commits — the zones trailed the lines no matter how cheap the pass
+            // got (and the pass IS cheap now: 1.4 ms, 64 us of it band writes).
+            //
+            // The cursor is the one thing that arrives at the hand's rate, so the
+            // render is now told where the hand is (`TH3BaseLadderLeadCursor`) and
+            // re-derives from PUBLISHED + (cursor - cursor at that publish). That
+            // lead is zero the instant the terminal publishes, so it corrects and
+            // never accumulates, and on a terminal that publishes per move it is
+            // invisible. It is sampled only while a hand is on the box (the 400 ms
+            // window the published change stamps), so a resting chart pays nothing.
+            if(TH3BaseLadderHandLive())
+            {
+                int      _cw = 0;
+                datetime _ct = 0;
+                double   _cp = 0.0;
+                if(ChartXYToTimePrice(0, (int)lparam, (int)dparam, _cw, _ct, _cp))
+                    TH3BaseLadderLeadCursor(_cp);
+            }
             uint _gt0 = (uint)GetMicrosecondCount();
             bool _gMoved = TH3BaseLadderGeometryMoved();
             uint _gt1 = (uint)GetMicrosecondCount();
-            if(_gMoved)
+            // P-PERF-205: a lead is a frame the hand can see even when the terminal
+            // has published nothing new — that is the whole point of it.
+            if(_gMoved || TH3BaseLadderLeadPrice() != 0.0)
             {
                 uint _rt0 = (uint)GetMicrosecondCount();
                 TH3BaseLadderRender();
