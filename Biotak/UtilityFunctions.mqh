@@ -1163,6 +1163,74 @@ void DragFrameRedraw() {
 }
 
 //+------------------------------------------------------------------+
+//| P-PERF-197 (2026-11-23) — A GESTURE MAY OWN ITS FRAME, BUT IT    |
+//| MAY NOT OWN MORE FRAMES THAN THE TERMINAL CAN PAINT.           |
+//|                                                                |
+//| P-PERF-193 was right about the defect and wrong about the cure.|
+//| It removed the 100 ms tick throttle from the B box's ladder so  |
+//| the ladder would stop trailing the hand, and it did — but it    |
+//| replaced a 10-a-second budget with NO budget: one `ChartRedraw`  |
+//| per held MOUSE_MOVE, i.e. ~66 a second at the measured event     |
+//| rate.                                                          |
+//|                                                                |
+//| MEASURED on the live XAUUSDb,M15 chart, one drag of the B box   |
+//| (TH3_FOCUS_XAUUSDb_15.txt, 02:45):                              |
+//|   [BDR] steps=24 rend_avg=12824us in[band_avg=70us rung_avg=118us]
+//|   [BDR] steps=1  rend_avg=148908us in[band_avg=826us rung_avg=427us]
+//|   [BDEV] gap=15 ind=12                                          |
+//| The ladder's own object writes are 0.2–13 ms; the PASS is 6.6–   |
+//| 148 ms. The difference is not work, it is WAITING: repaints are  |
+//| serialised in the terminal, so the 66 a second we ask for become |
+//| a backlog and every terminal call we make afterwards has to wait |
+//| for it — which is why 66 events a second each cost 12–18 ms and  |
+//| the hand sees frames captured before it moved.                  |
+//|                                                                |
+//| So the budget is the machine's, not a constant: the caller       |
+//| reports what its last pass actually cost (pass cost already       |
+//| contains the paint it triggered) and the next frame is not       |
+//| asked for until twice that has elapsed — painting gets half the   |
+//| duty, our own writes the other half, and the frame that IS        |
+//| painted is the current one instead of a stale one at the head of  |
+//| a queue. A fast chart settles near the 16 ms floor (60 fps); a    |
+//| chart whose pass costs 60 ms asks for a frame every 120 ms and    |
+//| the hand stops being lied to. The gesture's END needs no special  |
+//| care: `ThrottledChartRedraw` on the next tick paints the final    |
+//| position, exactly as it did before P-PERF-193.                   |
+//+------------------------------------------------------------------+
+static uint s_dfrCostMs = 0;   // smoothed cost of one whole pass (paint included)
+static uint s_dfrLastMs = 0;   // when this owner last asked for a frame
+static int  s_dfrPaints = 0;   // frames issued - the witness' own count
+
+void DragFrameBudgetNote(const uint passCostMs)
+{
+    uint c = passCostMs;
+    if(c > 250) c = 250;
+    s_dfrCostMs = (s_dfrCostMs == 0) ? c : (uint)(((ulong)s_dfrCostMs * 3 + c) / 4);
+}
+
+// The interval the gesture must respect before it may ask for another frame.
+uint DragFrameBudgetMs()
+{
+    uint want = s_dfrCostMs * 2;
+    if(want < 16) want = 16;
+    if(want > 120) want = 120;
+    return want;
+}
+
+void DragFrameRedrawBudgeted()
+{
+    uint now = GetTickCount();
+    uint want = DragFrameBudgetMs();
+    if(s_dfrLastMs != 0 && now >= s_dfrLastMs && (now - s_dfrLastMs) < want) return;
+    DragFrameRedraw();
+    s_dfrPaints++;
+    s_dfrLastMs = g_lastChartRedrawTime;
+}
+
+int  DragFramePaintCount() { return s_dfrPaints; }
+void DragFramePaintReset() { s_dfrPaints = 0; }
+
+//+------------------------------------------------------------------+
 //| P-PERF-24: DISCRETE ACTION PAINT (toggle / key / one row press)  |
 //|                                                                  |
 //| ThrottledChartRedraw() is the right owner for the TICK path - it  |

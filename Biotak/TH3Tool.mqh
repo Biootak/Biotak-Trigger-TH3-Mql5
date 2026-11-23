@@ -4817,6 +4817,49 @@ void TH3BaseBandDragHeartbeat()
     }
 }
 
+// P-FOCUS (TEMPORARY, remove with the step-b lag fix) — THE STEP THE HAND FEELS.
+//
+// `TH3BaseEditorOnDrag` is NOT the drag's cadence: that journal entry is empty on
+// MT5 because the terminal speaks OBJECT_DRAG only every 0.6-1.6 s (see
+// P-TH3-LIVE-DRAG below). The ladder follows the hand over the MOUSE_MOVE stream
+// instead, so a held move's `read-and-compare + render` IS the step, and the
+// interval between two of them is the frame the user is judging. One averaged
+// line a second while a button is down; silence when it is up.
+static int  s_bdS_N    = 0;   // steps that rendered
+static int  s_bdS_Skip = 0;   // held moves where the box had not moved enough
+static uint s_bdS_Geo  = 0;   // us in TH3BaseLadderGeometryMoved, summed
+static uint s_bdS_Ren  = 0;   // us in TH3BaseLadderRender, summed
+static uint s_bdS_RenMx= 0;
+static uint s_bdS_Win  = 0;   // window open
+
+void TH3BandDragStepWitness(bool moved, uint usGeo, uint usRender)
+{
+    uint now = GetTickCount();
+    if(s_bdS_Win == 0) s_bdS_Win = now ? now : 1;
+    if(moved) {
+        s_bdS_N++;
+        s_bdS_Geo += usGeo;
+        s_bdS_Ren += usRender;
+        if(usRender > s_bdS_RenMx) s_bdS_RenMx = usRender;
+    } else s_bdS_Skip++;
+    uint elapsed = now - s_bdS_Win;
+    if(elapsed < 1000) return;
+    FocusLog(StringFormat("[BDR] win=%dms steps=%d skip=%d paints=%d budget=%dms geo_avg=%dus rend_avg=%dus rend_max=%dus rend_tot=%dms | in[band_avg=%dus rung_avg=%dus cap_avg=%dus] obj=%d",
+                          (int)elapsed, s_bdS_N, s_bdS_Skip, (int)DragFramePaintCount(),
+                          (int)DragFrameBudgetMs(),
+                          s_bdS_N > 0 ? (int)(s_bdS_Geo / s_bdS_N) : 0,
+                          s_bdS_N > 0 ? (int)(s_bdS_Ren / s_bdS_N) : 0,
+                          (int)s_bdS_RenMx, (int)(s_bdS_Ren / 1000),
+                          s_bxProfN > 0 ? (int)(s_bxProfBandUs / s_bxProfN) : 0,
+                          s_bxProfN > 0 ? (int)(s_bxProfRungUs / s_bxProfN) : 0,
+                          s_bxProfN > 0 ? (int)(s_bxProfCapUs  / s_bxProfN) : 0,
+                          (int)ObjectsTotalReal(0, -1, -1)));
+    DragFramePaintReset();
+    s_bxProfBandUs = 0; s_bxProfRungUs = 0; s_bxProfCapUs = 0; s_bxProfN = 0;
+    s_bdS_N = 0; s_bdS_Skip = 0; s_bdS_Geo = 0; s_bdS_Ren = 0; s_bdS_RenMx = 0;
+    s_bdS_Win = now;
+}
+
 //+------------------------------------------------------------------+
 //| Unified mouse/key event dispatcher for the TH3 drawing tool.     |
 //| State lives in TH3DrawingSession (TH3Controller.mqh) - no more   |
@@ -5082,9 +5125,26 @@ void OnABCDMouseEvent(int id, long lparam, double dparam, string sparam) {
         // P-TH3-BAND-07 (ported from MT4): the ladder follows the HAND, not the
         // release. Four property reads + four compares per held move, and only
         // while the button is down; the render's memo keeps a still box free.
-        if(leftButtonDown && !TH3SessionActive() && !TH3BaseMarkArmed()
-           && TH3BaseLadderGeometryMoved())
-            TH3BaseLadderRender();
+        if(leftButtonDown && !TH3SessionActive() && !TH3BaseMarkArmed())
+        {
+            // P-FOCUS (TEMPORARY, remove with the step-b lag fix): the step the
+            // hand actually feels. MT5 speaks OBJECT_DRAG only every 0.6-1.6 s
+            // (P-TH3-LIVE-DRAG measured it), so the drag's real cadence is THIS
+            // branch - one read-and-compare plus one render per held MOUSE_MOVE.
+            // Timed here, reported as one averaged line a second, silent when
+            // the button is up.
+            uint _gt0 = (uint)GetMicrosecondCount();
+            bool _gMoved = TH3BaseLadderGeometryMoved();
+            uint _gt1 = (uint)GetMicrosecondCount();
+            if(_gMoved)
+            {
+                uint _rt0 = (uint)GetMicrosecondCount();
+                TH3BaseLadderRender();
+                uint _rt1 = (uint)GetMicrosecondCount();
+                TH3BandDragStepWitness(true, (uint)(_gt1-_gt0), (uint)(_rt1-_rt0));
+            }
+            else TH3BandDragStepWitness(false, (uint)(_gt1-_gt0), 0);
+        }
         if(rightButtonDown && TH3SessionActive()) {
             TH3SessionCancel();
             return;

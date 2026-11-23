@@ -51,21 +51,39 @@ static bool g_labelsRelayoutNeeded = false;
 //| synchronous disk round-trip, and at forty a second it WAS the lag).|
 //| A hard line cap keeps a runaway gesture from growing the file.     |
 //|                                                                  |
-//| The build script copies <terminal>\MQL5\Files\TH3_FOCUS.txt into   |
+//| The build script copies <terminal>\MQL5\Files\TH3_FOCUS_*.txt into  |
 //| the repository's build-logs/ on every compile, so the file lands  |
 //| beside the other build artifacts instead of inside the terminal's  |
 //| tree. TEMPORARY — remove with the step-b lag fix.                 |
+//|                                                                  |
+//| P-FOCUS-2: ONE FILE PER CHART. The first shape wrote a single     |
+//| `TH3_FOCUS.txt` opened FILE_WRITE — so the second chart's open     |
+//| failed (no FILE_SHARE_WRITE) and, worse, would have TRUNCATED the  |
+//| first chart's lines had it succeeded. The first drag measured went |
+//| down the XAU chart and left nothing behind while the EUR chart's   |
+//| idle two lines survived. The symbol and period are in the NAME now,|
+//| so two charts cannot collide and every line is attributable.       |
 //+------------------------------------------------------------------+
 #define FOCUS_MAX_LINES 6000
 static int  s_focusFh     = INVALID_HANDLE;
 static int  s_focusLines  = 0;
 static uint s_focusFlush  = 0;
+static string s_focusFile = "";
+string FocusLogFileName()
+{
+   if(StringLen(s_focusFile) > 0) return s_focusFile;
+   string sym = _Symbol;
+   StringReplace(sym, "#", "-");
+   StringReplace(sym, ".", "_");
+   s_focusFile = "TH3_FOCUS_" + sym + "_" + IntegerToString((int)Period()) + ".txt";
+   return s_focusFile;
+}
 void FocusLog(const string line)
 {
    if(s_focusLines >= FOCUS_MAX_LINES) return;
    if(s_focusFh == INVALID_HANDLE)
    {
-      s_focusFh = FileOpen("TH3_FOCUS.txt", FILE_WRITE | FILE_TXT | FILE_ANSI | FILE_SHARE_READ);
+      s_focusFh = FileOpen(FocusLogFileName(), FILE_WRITE | FILE_TXT | FILE_ANSI | FILE_SHARE_READ | FILE_SHARE_WRITE);
       if(s_focusFh == INVALID_HANDLE) return;
    }
    FileWrite(s_focusFh, line);

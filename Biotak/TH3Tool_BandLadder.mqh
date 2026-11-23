@@ -230,6 +230,10 @@ bool TH3LadderGestureLive();
 
 void TH3BaseLadderRender()
 {
+   // P-PERF-197: the pass measures ITSELF so the frame budget can be the machine's
+   // (see DragFrameBudgetNote). One read pair per pass, and a pass that returns at
+   // the memo below never reaches the note.
+   uint _passT0 = (uint)GetMicrosecondCount();
    // The F mute owns the chart (P-UI-160b): its walk masks this family, and a
    // render underneath it would re-create what the mute swept.
    if(IsIndicatorHidden()) return;
@@ -493,7 +497,10 @@ void TH3BaseLadderRender()
    // coalescer, never the tick throttle - and this surface was left on the tick
    // throttle. On MT5 a `DragFrameRedraw` inside a chart event is a flag (R-POINTER-
    // FRAME), so the gesture still pays exactly ONE paint per applied batch.
-   if(TH3LadderGestureLive()) DragFrameRedraw();
+   // P-PERF-197: reported, then budgeted — the pass says what it cost and the
+   // owner decides whether the hand has earned another frame yet.
+   DragFrameBudgetNote(((uint)GetMicrosecondCount() - _passT0) / 1000);
+   if(TH3LadderGestureLive()) DragFrameRedrawBudgeted();
    else ThrottledChartRedraw();
 }
 

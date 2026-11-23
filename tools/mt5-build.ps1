@@ -83,12 +83,18 @@ try {
         $pre += "logs: pruned $($stale.Count) old build logs (kept $KeepBuildLogs)"
     }
 } catch { }
-$focusSrc = Join-Path $terminalRoot 'MQL5\Files\TH3_FOCUS.txt'
+$focusStamp = Get-Date -Format 'yyyyMMdd-HHmmss'
 try {
-    if ((Test-Path $focusSrc) -and (Get-Item $focusSrc).Length -gt 0) {
-        $focusDst = Join-Path $logDir ("th3-focus-{0}.txt" -f (Get-Date -Format 'yyyyMMdd-HHmmss'))
-        Copy-Item $focusSrc $focusDst -Force
-        $pre += "logs: focus archived -> build-logs\$(Split-Path $focusDst -Leaf)"
+    # P-FOCUS-2: one file PER CHART, so the glob picks up every chart's gesture
+    # instead of the single name the first shape could only ever write from one.
+    $focusFiles = @(Get-ChildItem (Join-Path $terminalRoot 'MQL5\Files') -File -Filter 'TH3_FOCUS_*.txt' |
+                    Where-Object { $_.Length -gt 0 })
+    if ($focusFiles.Count -gt 0) {
+        foreach ($f in $focusFiles) {
+            $focusDst = Join-Path $logDir ("th3-focus-{0}-{1}" -f $focusStamp, $f.Name.Substring(11))
+            Copy-Item $f.FullName $focusDst -Force
+        }
+        $pre += "logs: focus archived $($focusFiles.Count) file(s) -> build-logs\th3-focus-$focusStamp-*.txt"
     }
 } catch { }
 try {
