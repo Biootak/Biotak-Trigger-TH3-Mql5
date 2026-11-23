@@ -645,7 +645,7 @@ void OnChartEvent(const int id,
            int _usInd  = (int)((p4u1 - p4u0) / 1000);
            int _usOwn  = (int)((DiagUsKnot() + DiagUsRay() + DiagUsAbcd() +
                                 DiagUsLeg() + DiagUsHs() + DiagUsCp()) / 1000);
-           if(g_hotProbeOn) Print("[mvus] id=", id, " total=", (int)_usTot,
+           if(g_usProbeOn) Print("[mvus] id=", id, " total=", (int)_usTot,
                  " ind=", _usInd,
                  " knot=", (int)(DiagUsKnot() / 1000),
                  " ray=", (int)(DiagUsRay() / 1000),
@@ -700,7 +700,7 @@ void OnChartEvent(const int id,
      if(s_anNow - s_anGate >= 1000)
      {
         if(s_anN > 0)
-           if(g_hotProbeOn) Print("[mvus-avg] n=", s_anN,
+           if(g_usProbeOn) Print("[mvus-avg] n=", s_anN,
                  " tot=", (int)(s_anTot / s_anN),
                  " ind=", (int)(s_anInd / s_anN),
                  " ray=", (int)(s_anRay / s_anN),

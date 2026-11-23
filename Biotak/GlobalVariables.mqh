@@ -96,6 +96,20 @@ string FocusLogFileName()
 // a chart being dragged writes no files.
 const bool g_hotProbeOn = false;
 
+// P-TH3-BAND-11b (2026-11-23) — THE JOURNAL-ONLY PROBE, AND WHY IT IS A SECOND
+// FLAG RATHER THAN THE OLD ONE.
+//
+// P-PERF-213 found the bill: the instruments wrote to DISK per event. Turning
+// `g_hotProbeOn` back on to name an owner therefore costs the very lag it is
+// supposed to explain (`FocusLog` and the `[BD]`/`[BDEV]` writers sit behind the
+// same flag). The three lines that can name a mouse move — `[mvus]`,
+// `[mvus-avg]` and the strip's own `[mvus-ds]`/`[mvus-ds2]` — are ONE Print a
+// second into the terminal's RAM-buffered journal, and they are exactly what the
+// next measurement needs. So they read THIS flag: no file is ever opened, and
+// nothing per-event is printed. Temporary, in the same sense as every other
+// probe in this tree: fold it back into `g_hotProbeOn` when the owner is fixed.
+const bool g_usProbeOn = true;
+
 void FocusLog(const string line)
 {
    if(!g_hotProbeOn) return;             // P-PERF-213: no per-event file writes

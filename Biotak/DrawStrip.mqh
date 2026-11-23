@@ -10935,13 +10935,13 @@ bool DrawStripOnEvent(const int id, const long &lparam, const double &dparam, co
           {
              _mvGate2 = _mvNow2;
              if(s_mvHeld)
-                if(g_hotProbeOn) Print("[mvus-ds2] total=", (int)_mvTot2,
+                if(g_usProbeOn) Print("[mvus-ds2] total=", (int)_mvTot2,
                       " press=", (int)((s_mvB - s_mvA) / 1000),
                       " arm=", (int)((s_mvC - s_mvB) / 1000),
                       " follow=", (int)((s_mvD - s_mvC) / 1000),
                       " tail=", (int)((_mvX - s_mvD) / 1000));
              else
-                if(g_hotProbeOn) Print("[mvus-ds2] total=", (int)_mvTot2, " path=press");
+                if(g_usProbeOn) Print("[mvus-ds2] total=", (int)_mvTot2, " path=press");
           }
        }
     }
@@ -11216,7 +11216,7 @@ bool DrawStripOnEvent(const int id, const long &lparam, const double &dparam, co
          if(_mvGate == 0 || _mvNow - _mvGate >= 1000)
          {
             _mvGate = _mvNow;
-            if(g_hotProbeOn) Print("[mvus-ds] total=", (int)_mvTot,
+            if(g_usProbeOn) Print("[mvus-ds] total=", (int)_mvTot,
                   " press=", (int)((s_mvB - s_mvA) / 1000),
                   " arm=", (int)((s_mvC - s_mvB) / 1000),
                   " follow=", (int)((s_mvD - s_mvC) / 1000),

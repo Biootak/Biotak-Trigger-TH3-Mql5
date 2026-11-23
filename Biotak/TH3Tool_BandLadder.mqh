@@ -354,6 +354,15 @@ void TH3BaseLadderRender()
    const bool  bandFill = (inpTH3ZoneStyle != TH3_ZONE_BOX_EMPTY);
    const bool  pal      = TH3BaseLadderPalette();
    const color rowInk   = TH3InkForChart((inpTH3ZoneColor == clrNONE) ? inpTH3Color : inpTH3ZoneColor);
+   // P-TH3-BAND-11b (2026-11-23): THE FIBO'S TREND LINE IS PAINTED IN THE CHART'S
+   // OWN BACKGROUND, NOT IN `clrNONE`. BAND-11a tried `clrNONE` and the red
+   // diagonal stayed on the chart: MT5 does not read `clrNONE` as "draw nothing"
+   // for OBJ_FIBO's anchor line - it falls back to the object's default ink, and
+   // the user's screenshot (23 Nov 11:29) still carries the red line from
+   // centre+9.5S down to centre-9.5S. The background colour is the one value
+   // that is invisible by construction, and it follows a theme change because
+   // GetCachedChartBgColor is the same owner the zone fills already blend with.
+   const color bgInk    = GetCachedChartBgColor();
    const bool  reInk    = (inkChanged || !s_blLive);
 
    int bStyle = (int)inpTH3ZoneBorderStyle;
@@ -446,6 +455,17 @@ void TH3BaseLadderRender()
             ObjectSetInteger(0, TH3_BXL_RUNG, OBJPROP_SELECTABLE, false);
             ObjectSetInteger(0, TH3_BXL_RUNG, OBJPROP_RAY_RIGHT,  inpABCDExtendCD);
             ObjectSetInteger(0, TH3_BXL_RUNG, OBJPROP_LEVELS,     TH3_BXL_LEVELS);
+            // P-TH3-BAND-11a (2026-11-23): THE BASE LINE IS NOT PART OF THIS
+            // SURFACE. An OBJ_FIBO draws the trend line between its two anchors
+            // in OBJPROP_COLOR (default red) and its rungs in OBJPROP_LEVELCOLOR,
+            // so ONE fibo spanning centre+9.5S down to centre-9.5S drew the red
+            // diagonal the user saw across the chart («این خط قرمز چرا گذاشتی»).
+            // The rungs are the object; the base line is the shipping cost of
+            // carrying eighteen of them in one object, so its colour is NONE
+            // (levels keep their own), and the row is re-asserted on every re-ink
+            // because a restored chart may carry an older build's red.
+            ObjectSetInteger(0, TH3_BXL_RUNG, OBJPROP_COLOR,      bgInk);
+            ObjectSetInteger(0, TH3_BXL_RUNG, OBJPROP_STYLE,      STYLE_SOLID);
             for(int i = 0; i < TH3_BXL_LEVELS; i++)
             {
                const int    k      = TH3BaseLadderRungK(i);
@@ -469,9 +489,13 @@ void TH3BaseLadderRender()
 
       // A pass whose INK rows did not move skips the eighteen ink writes: the
       // object already wears them, so the pixels cannot differ. A rung born by
-      // THIS pass is the exception - it wears nothing yet.
+      // THIS pass is the exception - it wears nothing yet. `inpABCDExtendCD` is
+      // an ink row too, so a pass that re-inks puts the ray back with the rest:
+      // a row that stops answering after the first pass is worse than no row.
       if(born || reInk)
       {
+         ObjectSetInteger(0, TH3_BXL_RUNG, OBJPROP_RAY_RIGHT, inpABCDExtendCD);
+         ObjectSetInteger(0, TH3_BXL_RUNG, OBJPROP_COLOR,     bgInk);   // P-TH3-BAND-11b: no base line
          for(int i = 0; i < TH3_BXL_LEVELS; i++)
          {
             const int   k      = TH3BaseLadderRungK(i);
@@ -560,11 +584,30 @@ void TH3BaseLadderRender()
    s_blLive   = true;
    s_blPassMs = GetTickCount();
 
-   // P-PERF-210: a gesture ASKS for its frame - a blocking ChartRedraw inside a
-   // chart event measured 47..125 ms on this terminal, and MT5 repaints a chart
-   // whose objects changed without being asked. The release edge pays the
-   // guaranteed one (DragFrameSettle). A commit paints normally.
-   if(TH3LadderGestureLive() || TH3BaseLadderHandLive()) DragFrameAskNoPaint();
+   // P-TH3-BAND-11c (2026-11-23) — THE GESTURE'S FRAME IS PAINTED, NOT PARKED.
+   //
+   // P-PERF-210 replaced the gesture's paint with `DragFrameAskNoPaint`, on the
+   // bet that "MT5 repaints a chart whose objects changed without being asked".
+   // The bet is FALSE for objects we move ourselves, and the live ledger says so
+   // in one line per event (TH3_FOCUS_XAUUSDb_1, 11:28 build, one drag):
+   //
+   //   [BDEV] id=10 gap=31 ind=15 ... frame=0 asked=0     (x11 in ~1.1 s)
+   //   [BDR]  win=1078ms steps=1 skip=10 paints=0 budget=20ms
+   //
+   // `asked=0` is CompatFrameEnd reporting that the event asked for no frame at
+   // all, so nothing was painted during the gesture; `paints=0` says the budgeted
+   // owner never ran either. The only painter left was `DragFrameDeferredTick` on
+   // the 250 ms timer — i.e. the bands were painted FOUR TIMES A SECOND while the
+   // terminal painted its own dragged rectangle at the mouse rate. That is the
+   // reported shape exactly: «زون ها خیلی کند رسم جابجا میشه و خط ها سریع».
+   //
+   // So the gesture paints in its own event again, through the budget that already
+   // exists for this purpose: `DragFrameRedrawBudgeted` paints at most once per
+   // twice the machine's measured frame cost (16..120 ms, DragFrameBudgetMs) and
+   // REMEMBERS a refused frame (`s_dfrPending`), so the release edge still pays
+   // the last position through `DragFrameSettle`. That is the same anti-backlog
+   // law P-PERF-197/202 built — it was simply bypassed by the no-paint bet.
+   if(TH3LadderGestureLive() || TH3BaseLadderHandLive()) DragFrameRedrawBudgeted();
    else                                                  ThrottledChartRedraw();
 }
 
