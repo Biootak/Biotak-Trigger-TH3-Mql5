@@ -1048,7 +1048,13 @@ void TH3BaseLadderRender()
 #ifdef BIOTAK_RENDER_ENGINE
    if(rbr) RBridgePatternCommit(TH3_BXL_CANVAS_BASE);
 #endif
-   if(TH3LadderGestureLive() || TH3BaseLadderHandLive()) DragFrameRedrawBudgeted();
+   // P-PERF-210: the gesture's frame is ASKED, never PAID here — a blocking
+   // ChartRedraw on this chart costs 47..125 ms (three to eight display frames of
+   // waiting), which the budget then turned into an 8..10 fps drag. MT5 repaints a
+   // chart whose objects changed without being asked, so the hand gets the
+   // terminal's own pace and this event returns to the mouse at once; the release
+   // edge still pays one guaranteed frame (DragFrameSettle).
+   if(TH3LadderGestureLive() || TH3BaseLadderHandLive()) DragFrameAskNoPaint();
    else ThrottledChartRedraw();
 }
 

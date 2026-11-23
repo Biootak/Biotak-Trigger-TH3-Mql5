@@ -5227,7 +5227,34 @@ void OnABCDMouseEvent(int id, long lparam, double dparam, string sparam) {
         // is coarser than its commits (30 of 36 held moves found the box moved
         // while only ~18 OBJECT_DRAGs arrived), so standing one down would drop
         // frames the hand can see.
-        if(!TH3SessionActive() && !TH3BaseMarkArmed() && !IsIndicatorHidden())
+        // P-PERF-209 (2026-11-23) — THE PROBE ASKS WHETHER A HAND CAN BE THERE.
+        //
+        // MEASURED on the user's own XAUUSDb,M1 chart (359-415 objects): with a
+        // Step (B) box merely PRESENT, every plain mouse move cost 9 ms inside
+        // this branch (`[mvus] total=9 ind=9 abcd=9`, ~27 moves a second) and one
+        // move in a hundred cost 71-96 ms — for a box nobody was touching. The
+        // cost is `TH3BaseLadderGeometryMoved`'s FOUR synchronous `ObjectGet`
+        // round trips (`OBJPROP_TIME` 0/1 + `OBJPROP_PRICE` 0/1, ~0.7 ms each on
+        // this chart): a resting chart paid them on every move of the mouse, and
+        // that burn is what made the picture arrive late and then catch up.
+        //
+        // The question the probe really needs answered is "can a hand be on the
+        // box AT ALL", and there are three cheap witnesses, none of them a read:
+        //   * `leftButtonDown` - the bit MT4 reports during a drag (that terminal
+        //     keeps the old, ungated path through this OR);
+        //   * `TH3BaseLadderHandLive()` - the 400 ms window the TERMINAL'S OWN
+        //     `OBJECT_DRAG` (id=2) stamps. P-PERF-201 measured that channel at
+        //     ~15 ms between events (64/s, the full mouse rate) on a native box
+        //     drag, so during a real gesture this window is always open and the
+        //     probe + lead + render below run exactly as before;
+        //   * `s_bandDragLockHeld` - the band's own press latch (MT5's other road).
+        // No hand on the box = no window = zero reads, zero renders, and the
+        // ladder is still correct because nothing moved it. The first drag event
+        // re-opens the window, so a gesture is never missed by more than that
+        // event's own gap - one terminal commit, which is the same frame the
+        // terminal itself paints the moved box on.
+        if(!TH3SessionActive() && !TH3BaseMarkArmed() && !IsIndicatorHidden()
+           && (leftButtonDown || TH3BaseLadderHandLive() || s_bandDragLockHeld))
         {
             // P-FOCUS (TEMPORARY, remove with the step-b lag fix): the step the
             // hand actually feels. MT5 speaks OBJECT_DRAG only every 0.6-1.6 s

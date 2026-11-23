@@ -1252,6 +1252,44 @@ void DragFrameRedrawBudgeted()
     s_dfrLastMs = g_lastChartRedrawTime;
 }
 
+// P-PERF-210 (2026-11-23) — THE BAND'S FRAME IS THE TERMINAL'S TO PAINT.
+//
+// MEASURED on the user's own XAUUSDb,M1 chart (the events' own ledger, 92 samples):
+// every blocking `ChartRedraw` inside a chart event costs 47 / 62 / 78 / 94 / 109 /
+// 125 ms — steps of ~15.6 ms, i.e. three to eight display frames spent WAITING on
+// the terminal's full-chart paint. The gesture budget (P-PERF-197/202) then paces
+// the drag at twice that, 94..120 ms a frame: 8..10 frames a second, and the hand
+// sees the bands arrive in jumps — «رنگ‌آمیزی کندل موقع جابجایی تاخیر داره میاد
+// سرجایش». The renders themselves are no longer the problem (they measure 0..3 ms
+// a move after P-PERF-209); the WAIT is.
+//
+// MT5 repaints a chart whose objects changed WITHOUT being asked, and it coalesces
+// those repaints itself — the call above is not what makes our writes appear, it is
+// what makes the event BLOCK. So a gesture asks for its frame here and pays nothing:
+// the terminal's own invalidation paints the moved box and our ladder together, at
+// the display's pace, and the event returns to the mouse immediately. The debt is
+// kept (`s_dfrPending`), so the release edge still pays one guaranteed frame
+// through `DragFrameSettle` and the gesture can never end on a stale picture.
+//
+// This is the box ladder's own road only (`TH3Tool_BandLadder`'s tail): every other
+// gesture keeps `DragFrameRedrawBudgeted`, because their frames are the ones whose
+// content has no independent invalidation (a panel repainted by its own skin pass).
+void DragFrameAskNoPaint()
+{
+   s_dfrPending = true;   // owed; DragFrameSettle pays it on the release edge
+}
+
+// ...and the net under it: the 250 ms timer pays the debt if the gesture is still
+// open. Without this the "terminal repaints by itself" bet would be all-or-nothing
+// (a terminal that does not invalidate would freeze the bands until the release);
+// with it the worst case is the tick's own cadence — four guaranteed frames a
+// second — while the hand still gets the terminal's own pace in between, at zero
+// blocking cost per move. Called once per OnTimer, after the other pumps.
+void DragFrameDeferredTick()
+{
+   if(s_dfrPending) DragFrameRedraw();
+}
+
 // P-PERF-197b — THE GESTURE'S LAST FRAME IS NOT OPTIONAL.
 // The budget exists to stop a backlog, never to drop the final position: without
 // this the ladder could stop one budget interval short of where the hand released
