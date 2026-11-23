@@ -19,6 +19,18 @@ uint   g_engFg[];
 uint   g_engBg[];
 uint   g_engZg[];
 int    g_engW=0,g_engH=0;
+// P-PERF-191 (2026-11-23) — THE RASTER IS TALLER THAN THE WINDOW.
+//
+// MEASURED: a vertical chart drag (the hand's own pan) re-fits CHART_PRICE_MIN/MAX
+// by whole pixels every step, so the old code cleared, re-rastered and re-uploaded
+// all three full-chart buffers per MOUSE_MOVE/CHART_CHANGE — the "زون‌ها موقع
+// جابجایی چارت کمی تاخیر دارن" report. A pan is a TRANSLATION, not a re-map: the
+// same pixels move by `dy` rows. So the buffer is `g_engM` rows taller than the
+// window on BOTH sides, the window rides the buffer, and a pan step is three
+// `OBJPROP_YDISTANCE` writes instead of ~17 MB of fill + three texture uploads.
+// `g_engH` stays the VISIBLE height (the price map's own quantum), `g_engHB` is
+// the raster height, and `g_engM` is the row the visible window starts at.
+int    g_engHB=0,g_engM=0;
 bool   g_engReady=false;
 string g_engResFg="",g_engResBg="",g_engResZg="",g_engObjFg="",g_engObjBg="",g_engObjZg="";
 
@@ -283,6 +295,14 @@ int    g_rUnderPresented=-1,g_rTextsPresented=-1,g_rZonesPresented=-1;
 int    g_rBgPresents=0,g_rBgSkips=0;
 int    g_rLastHoverP=-1,g_rLastDragP=-1;
 double g_rMapPmin=0,g_rMapPmax=1,g_rMapK=1;
+// P-PERF-191: the raster's own anchor map (the map the PRESENTED buffers were
+// drawn with) and the row shift currently worn by the three layers. A pan that
+// keeps the price span per pixel within PAN_RIDE_SPAN_PX is a translation of the
+// anchored raster; `g_rPanDy` is how far it has moved, in whole rows.
+double g_rAnchorPmax=0,g_rAnchorK=1;
+bool   g_rAnchorOk=false;
+int    g_rPanDy=0;
+int    g_rRides=0;
 
 //==================== product paint hook (P-PATH-CANVAS) ============
 // The reference implementation (MQL5 "Chart Drawing Toolkit") keeps ONE
@@ -302,8 +322,11 @@ bool g_rExtTimeContent=false;
 void REngineDirtyFront(){ g_rTextsVer++; }
 void REngineExtTimeContent(const bool v){ g_rExtTimeContent=v; }
 
-double RPriceToY(double p){ return (g_rMapPmax-p)*g_rMapK; }
-double RYToPrice(double y){ return g_rMapPmax - (g_rMapK>0 ? y/g_rMapK : 0); }
+double RPriceToY(double p){ return (double)g_engM + (g_rMapPmax-p)*g_rMapK; }
+double RYToPrice(double y){ return g_rMapPmax - (g_rMapK>0 ? ((double)y-(double)g_engM)/g_rMapK : 0); }
+// The pan ride's own fingerprint: a map move that is a pure translation (the
+// price span per pixel did not move) can ride the presented raster.
+#define PAN_RIDE_SPAN_PX 0.5   // full-height span drift allowed, in pixels
 void RMapUpdate()
 {
    g_rMapPmin=RPlatPriceMin();
@@ -311,6 +334,11 @@ void RMapUpdate()
    double d=g_rMapPmax-g_rMapPmin;
    if(d<=0) d=1;
    g_rMapK=(double)(g_engH-1)/d;
+   // P-PERF-191: the platform still resolves the TIME axis (only it knows the
+   // bar spacing), but it needs a price inside the window to do it. Hand it the
+   // map's own midpoint once per update instead of a staged point's price,
+   // which may sit in the margin and be rejected as out of range.
+   RPlatNoteMap(g_rMapPmin,g_rMapPmax);
 }
 
 // P-PERF-119 (2026-10-17, user: «موقعی که چارت رو اسکرول میکنم به عقب و جلو،
@@ -352,17 +380,27 @@ bool REngineResize()
    int w=RPlatChartW(), h=RPlatChartH();
    if(w<=0||h<=0) return false;
    g_engW=w; g_engH=h;
+   // P-PERF-191: the margin is a twelfth of the window, bounded — big enough to
+   // ride a whole drag step (measured 1..12 px) and small enough that a full
+   // raster (a zoom, a resize, a level update) grows by ~17 % at most.
+   g_engM=h/12;
+   if(g_engM<32) g_engM=32;
+   if(g_engM>96) g_engM=96;
+   g_engHB=h+2*g_engM;
    g_engResFg=RPlatResName("FG"); g_engResBg=RPlatResName("BG"); g_engResZg=RPlatResName("ZG");
    g_engObjFg=RPlatObjName("FG"); g_engObjBg=RPlatObjName("BG"); g_engObjZg=RPlatObjName("ZG");
-   if(ArrayResize(g_engFg,w*h)!=w*h) return false;
-   if(ArrayResize(g_engBg,w*h)!=w*h) return false;
-   if(ArrayResize(g_engZg,w*h)!=w*h) return false;
-   RBufClear(g_engFg,w*h,0); RBufClear(g_engBg,w*h,0); RBufClear(g_engZg,w*h,0);
-   bool okFg=RPlatResourceCreate(g_engResFg,g_engFg,w,h);
-   bool okBg=RPlatResourceCreate(g_engResBg,g_engBg,w,h);
-   bool okZg=RPlatResourceCreate(g_engResZg,g_engZg,w,h);
+   const int total=w*g_engHB;
+   if(ArrayResize(g_engFg,total)!=total) return false;
+   if(ArrayResize(g_engBg,total)!=total) return false;
+   if(ArrayResize(g_engZg,total)!=total) return false;
+   RBufClear(g_engFg,total,0); RBufClear(g_engBg,total,0); RBufClear(g_engZg,total,0);
+   bool okFg=RPlatResourceCreate(g_engResFg,g_engFg,w,g_engHB);
+   bool okBg=RPlatResourceCreate(g_engResBg,g_engBg,w,g_engHB);
+   bool okZg=RPlatResourceCreate(g_engResZg,g_engZg,w,g_engHB);
    if(!g_engReady)
    {
+      // the label is EXACTLY the plot rect; the margin lives in the resource and
+      // is selected by OBJPROP_YOFFSET (see RPlatLayerRide) — never outside it
       RPlatLayerCreate(g_engObjBg,g_engResBg,0,0,w,h,g_engUnderBack,g_engUnderZ);
       RPlatLayerCreate(g_engObjFg,g_engResFg,0,0,w,h,false,g_engTextZ);
       // the zone layer is BACK (behind the candles) at z=0 == the product's
@@ -376,6 +414,9 @@ bool REngineResize()
       RPlatLayerRefresh(g_engObjFg,g_engResFg,w,h);
       RPlatLayerRefresh(g_engObjZg,g_engResZg,w,h);
    }
+   RPlatLayerRide(g_engObjBg,g_engM);
+   RPlatLayerRide(g_engObjFg,g_engM);
+   RPlatLayerRide(g_engObjZg,g_engM);
    g_rUnderPresented=-1;
    g_rTextsPresented=-1;
    g_rZonesPresented=-1;
@@ -383,6 +424,8 @@ bool REngineResize()
    g_rTimeMovedMs=0;
    g_rTimeStamp="";
    g_rLastKey="";
+   g_rPanDy=0;
+   g_rAnchorOk=false;
    return okFg && okBg && okZg;
 }
 bool REngineEnsure()
@@ -408,7 +451,7 @@ void REngineShutdown()
 
 void RDrawBands()
 {
-   int n=ArraySize(g_rBands), w=g_engW, h=g_engH;
+   int n=ArraySize(g_rBands), w=g_engW, h=g_engHB;
    g_rBandsVisible=0; g_rBandsDrawn=0; g_rBandStride=1;
    if(n==0) return;
    if(!g_rBandsSorted) RSortBandsByP0();
@@ -449,7 +492,7 @@ bool RLinePixelOn(const int style,const int x)
 
 void RDrawLines()
 {
-   int n=ArraySize(g_rLines), w=g_engW, h=g_engH;
+   int n=ArraySize(g_rLines), w=g_engW, h=g_engHB;
    g_rVisible=0; g_rDrawn=0; g_rStride=1;
    if(n==0) return;
    if(!g_rLinesSorted) RSortLinesByPrice();
@@ -499,12 +542,12 @@ void RPlotRow(uint &buf[],const int y,const uint argb,const int style,const int 
 {
    int lw=width; if(lw<1) lw=1;
    if(style<=0)
-      RFillRect(buf,g_engW,g_engH,0,y,g_engW-1,y+lw-1,argb);
+      RFillRect(buf,g_engW,g_engHB,0,y,g_engW-1,y+lw-1,argb);
    else
    {
       for(int yy=y;yy<=y+lw-1;yy++)
       {
-         if(yy<0||yy>=g_engH) continue;
+         if(yy<0||yy>=g_engHB) continue;
          int base=yy*g_engW;
          for(int x=0;x<g_engW;x++)
             if(RLinePixelOn(style,x)) buf[base+x]=argb;
@@ -517,7 +560,7 @@ void RPlotRow(uint &buf[],const int y,const uint argb,const int style,const int 
 // so this never touches the front slots.
 void RDrawZones()
 {
-   int n=ArraySize(g_rZones), w=g_engW, h=g_engH;
+   int n=ArraySize(g_rZones), w=g_engW, h=g_engHB;
    for(int i=0;i<n;i++)
    {
       if(!g_rZones[i].visible) continue;
@@ -549,7 +592,7 @@ void RPlotSeg(const int x1,const int y1,const int x2,const int y2,
    {
       if(x1<0||x1>=g_engW) return;
       for(int k=0;k<lw;k++)
-      { int yy=y1+k; if(yy>=0&&yy<g_engH) g_engFg[yy*g_engW+x1]=argb; }
+      { int yy=y1+k; if(yy>=0&&yy<g_engHB) g_engFg[yy*g_engW+x1]=argb; }
       return;
    }
    const double sx=(double)dx/(double)steps, sy=(double)dy/(double)steps;
@@ -562,7 +605,7 @@ void RPlotSeg(const int x1,const int y1,const int x2,const int y2,
       for(int k=0;k<lw;k++)
       {
          int yy=y+k;
-         if(yy<0||yy>=g_engH) continue;
+         if(yy<0||yy>=g_engHB) continue;
          g_engFg[yy*g_engW+x]=argb;
       }
    }
@@ -575,7 +618,7 @@ void RPlotDot(const int x,const int y,const int r,const uint argb)
    for(int dy=-r;dy<=r;dy++)
    {
       const int yy=y+dy;
-      if(yy<0||yy>=g_engH) continue;
+      if(yy<0||yy>=g_engHB) continue;
       const int dx=(int)(MathSqrt((double)(r*r-dy*dy))+0.5);
       int x0=x-dx,x1=x+dx;
       if(x0<0)x0=0; if(x1>g_engW-1)x1=g_engW-1;
@@ -591,8 +634,14 @@ void RDrawSegs()
       if(!g_rSegs[i].visible) continue;
       if(g_rSegs[i].t1<=0 || g_rSegs[i].t2<=0) continue;
       int x1=0,y1=0,x2=0,y2=0;
-      const bool ok1=RPlatTimePriceToXY(g_rSegs[i].t1,g_rSegs[i].p1,x1,y1);
-      const bool ok2=RPlatTimePriceToXY(g_rSegs[i].t2,g_rSegs[i].p2,x2,y2);
+      // P-PERF-191: x still comes from the chart page (only it knows the bar
+      // spacing), but y is OURS — the raster's own map, margin included. A point
+      // whose price sits in the margin then resolves to its real buffer row
+      // instead of a chart-clipped one.
+      const bool ok1=RPlatTimeToX(g_rSegs[i].t1,x1);
+      const bool ok2=RPlatTimeToX(g_rSegs[i].t2,x2);
+      if(ok1) y1=(int)(RPriceToY(g_rSegs[i].p1)+0.5);
+      if(ok2) y2=(int)(RPriceToY(g_rSegs[i].p2)+0.5);
       if(!ok1 && !ok2) continue;
       // A FLAT segment (the pattern's rays and zone borders) may hang an anchor
       // past the time scale: keep the resolvable end and clamp the other to its
@@ -629,7 +678,7 @@ void RDrawSegs()
 // like the pipeline zones beside it.
 void RDrawPatBands()
 {
-   const int n=ArraySize(g_rPatBands), w=g_engW, h=g_engH;
+   const int n=ArraySize(g_rPatBands), w=g_engW, h=g_engHB;
    for(int i=0;i<n;i++)
    {
       if(!g_rPatBands[i].visible) continue;
@@ -637,11 +686,11 @@ void RDrawPatBands()
       if(p0<p1){ const double tp=p0; p0=p1; p1=tp; }
       int y0=(int)(RPriceToY(p0)+0.5), y1=(int)(RPriceToY(p1)+0.5);
       if(y1<0||y0>=h) continue;
-      int x0=0,ty=0;
-      if(!RPlatTimePriceToXY(g_rPatBands[i].t0,g_rPatBands[i].p0,x0,ty)) continue;
+      int x0=0;
+      if(!RPlatTimeToX(g_rPatBands[i].t0,x0)) continue;
       int x1=w-1;
       if(!g_rPatBands[i].rayRight &&
-         !RPlatTimePriceToXY(g_rPatBands[i].t1,g_rPatBands[i].p1,x1,ty)) x1=w-1;
+         !RPlatTimeToX(g_rPatBands[i].t1,x1)) x1=w-1;
       if(x1<0||x0>=w||x1<x0) continue;
       RFillRect(g_engZg,w,h,x0,y0,x1,y1,g_rPatBands[i].argb);
    }
@@ -653,15 +702,16 @@ void RDrawPatDots()
    for(int i=0;i<n;i++)
    {
       if(!g_rPatDots[i].visible) continue;
-      int x=0,y=0;
-      if(!RPlatTimePriceToXY(g_rPatDots[i].t,g_rPatDots[i].p,x,y)) continue;
+      int x=0;
+      if(!RPlatTimeToX(g_rPatDots[i].t,x)) continue;
+      const int y=(int)(RPriceToY(g_rPatDots[i].p)+0.5);
       RPlotDot(x,y,g_rPatDots[i].radius,g_rPatDots[i].argb);
    }
 }
 
 void RDrawTexts()
 {
-   int n=ArraySize(g_rTexts), w=g_engW, h=g_engH;
+   int n=ArraySize(g_rTexts), w=g_engW, h=g_engHB;
    for(int i=0;i<n;i++)
    {
       if(!g_rTexts[i].visible) continue;
@@ -670,8 +720,9 @@ void RDrawTexts()
       int tx=g_rTexts[i].x;
       if(g_rTexts[i].t>0)
       {
-         // time-anchored (the pattern family): resolve both axes through the page
-         if(!RPlatTimePriceToXY(g_rTexts[i].t,g_rTexts[i].price,tx,y)) continue;
+         // time-anchored (the pattern family): x through the page, y through the
+         // raster's own map (P-PERF-191: the margin must not shift the label)
+         if(!RPlatTimeToX(g_rTexts[i].t,tx)) continue;
       }
       else if(tx<0) tx=w;   // sentinel: the right edge at the CURRENT width
       RTextBlit(g_engFg,w,h,g_rTexts[i].text,tx,y,
@@ -729,7 +780,25 @@ bool REnginePaint()
    const bool nearEnough=(g_rHaveBucket &&
                           MathAbs(pmn-g_rPmn)<=SCROLL_SLACK_PX &&
                           MathAbs(pmx-g_rPmx)<=SCROLL_SLACK_PX);
-   if(bucketDiffers && !(scrollingNow && nearEnough))
+   // P-PERF-191: A VERTICAL PAN IS A TRANSLATION, NOT A RE-MAP. The anchored
+   // raster is still valid when the price span per pixel did not move (the hand's
+   // own drag changes pmax/pmn together) and the shift is a whole number of rows
+   // inside the margin. Then no pixel is re-derived: the three layers ride.
+   bool panRide=false;
+   int  panDy=0;
+   if(bucketDiffers && g_rAnchorOk && g_rAnchorK>0 && g_engH>1)
+   {
+      const double span0=(double)(g_engH-1)/g_rAnchorK;
+      const double span1=(double)(g_engH-1)/g_rMapK;
+      if(MathAbs(span1-span0)<=PAN_RIDE_SPAN_PX)
+      {
+         const double d=(g_rMapPmax-g_rAnchorPmax)*g_rMapK;
+         const int cand=(int)MathRound(d);
+         if(MathAbs(d-(double)cand)<=0.5 && MathAbs(cand)<=g_engM)
+         { panRide=true; panDy=cand; }
+      }
+   }
+   if(bucketDiffers && !panRide && !(scrollingNow && nearEnough))
    { g_rUnderPresented=-1; g_rTextsPresented=-1; g_rZonesPresented=-1; }
    // The time axis owns the FRONT slot (segments + time-anchored labels) and,
    // since P-TH3-ZONE-07, the pattern bands on the ZONE slot; the ladder rungs
@@ -757,6 +826,39 @@ bool REnginePaint()
    bool underDirty=(g_rUnderPresented!=g_rSceneVer);
    bool frontDirty=(g_rTextsPresented!=g_rTextsVer);
    bool zonesDirty=(g_rZonesPresented!=g_rZonesVer);
+   // The three buffers ALWAYS share one anchor map. A slot that must be re-drawn
+   // while the layers ride would land at the CURRENT map inside a buffer the other
+   // two still present at the anchor — one raster of all three is the only honest
+   // answer (a level update mid-drag), and it re-anchors them together below.
+   if(g_rPanDy!=0 && (underDirty||frontDirty||zonesDirty))
+   {
+      g_rUnderPresented=-1; g_rTextsPresented=-1; g_rZonesPresented=-1;
+      underDirty=true; frontDirty=true; zonesDirty=true;
+   }
+   if(panRide && (underDirty||frontDirty||zonesDirty))
+   {
+      // content moved under a translating map: one raster, at the current map
+      g_rUnderPresented=-1; g_rTextsPresented=-1; g_rZonesPresented=-1;
+      underDirty=true; frontDirty=true; zonesDirty=true;
+   }
+   if(panRide && !underDirty && !frontDirty && !zonesDirty)
+   {
+      // P-PERF-191: the whole point — a pan step costs three property writes.
+      if(panDy!=g_rPanDy)
+      {
+         const int yOff=g_engM+panDy;
+         RPlatLayerRide(g_engObjBg,yOff);
+         RPlatLayerRide(g_engObjFg,yOff);
+         RPlatLayerRide(g_engObjZg,yOff);
+         g_rPanDy=panDy;
+         RPlatRedraw();
+         g_rRides++;
+      }
+      else g_rNoops++;
+      g_rPmn=pmn; g_rPmx=pmx; g_rHaveBucket=true;
+      g_rLastKey=key; g_rLastHoverP=g_rHover; g_rLastDragP=g_rDragIdx;
+      return true;
+   }
    if(!underDirty && !frontDirty && !zonesDirty)
    {
       // P-PERF-119b: the frame key moved but nothing it guards reached the
@@ -770,31 +872,42 @@ bool REnginePaint()
    double t0=RPlatNowMs();
    if(underDirty)
    {
-      RBufClear(g_engBg,g_engW*g_engH,0);
+      RBufClear(g_engBg,g_engW*g_engHB,0);
       RDrawBands();
       RDrawLines();
    }
    if(zonesDirty)
    {
-      RBufClear(g_engZg,g_engW*g_engH,0);
+      RBufClear(g_engZg,g_engW*g_engHB,0);
       RDrawPatBands();   // P-TH3-ZONE-07: the pattern fills, behind the candles
       RDrawZones();
    }
    if(frontDirty)
    {
-      RBufClear(g_engFg,g_engW*g_engH,0);
+      RBufClear(g_engFg,g_engW*g_engHB,0);
       RDrawSegs();
       RDrawPatDots();    // the MP markers over their own bounds
       RDrawTexts();
-      if(g_rPaintHook!=NULL) g_rPaintHook.RPaintExt(g_engFg,g_engW,g_engH);
+      if(g_rPaintHook!=NULL) g_rPaintHook.RPaintExt(g_engFg,g_engW,g_engHB);
    }
    double t1=RPlatNowMs();
 
    double t2=RPlatNowMs();
-   if(underDirty){ RPlatResourceCreate(g_engResBg,g_engBg,g_engW,g_engH); g_rUnderPresented=g_rSceneVer; g_rBgPresents++; }
+   if(underDirty){ RPlatResourceCreate(g_engResBg,g_engBg,g_engW,g_engHB); g_rUnderPresented=g_rSceneVer; g_rBgPresents++; }
    else g_rBgSkips++;
-   if(frontDirty) { RPlatResourceCreate(g_engResFg,g_engFg,g_engW,g_engH); g_rTextsPresented=g_rTextsVer; }
-   if(zonesDirty) { RPlatResourceCreate(g_engResZg,g_engZg,g_engW,g_engH); g_rZonesPresented=g_rZonesVer; }
+   if(frontDirty) { RPlatResourceCreate(g_engResFg,g_engFg,g_engW,g_engHB); g_rTextsPresented=g_rTextsVer; }
+   if(zonesDirty) { RPlatResourceCreate(g_engResZg,g_engZg,g_engW,g_engHB); g_rZonesPresented=g_rZonesVer; }
+   // P-PERF-191: every buffer here was drawn with the CURRENT map, and all three
+   // were re-anchored together, so the ride starts from zero (YOFFSET = the
+   // first margin row).
+   if(g_rPanDy!=0)
+   {
+      RPlatLayerRide(g_engObjBg,g_engM);
+      RPlatLayerRide(g_engObjFg,g_engM);
+      RPlatLayerRide(g_engObjZg,g_engM);
+      g_rPanDy=0;
+   }
+   g_rAnchorPmax=g_rMapPmax; g_rAnchorK=g_rMapK; g_rAnchorOk=true;
    RPlatRedraw();
    double t3=RPlatNowMs();
 

@@ -512,6 +512,19 @@ void OnChartEvent(const int id,
   // MT5Compat\MQL5Compat.mqh, "THE PROGRAMMATIC OBJECT EVENT STORM".
   if((id == CHARTEVENT_OBJECT_CREATE || id == CHARTEVENT_OBJECT_DELETE) &&
      CompatConsumeObjEvent(id, sparam)) return;
+  // MT5-ONLY P-PERF-191 (2026-11-23) — THE CANVAS LAYERS' OWN PROPERTY WRITES
+  // ARE NOT A GESTURE. MT5 reports CHARTEVENT_OBJECT_CHANGE for every
+  // ObjectSetInteger/ObjectSetString this program makes on its own objects, and
+  // the engine writes its three bitmap layers on every raster and every pan
+  // ride (XSIZE/YSIZE/BMPFILE/YOFFSET/ZORDER...). Each of those landed in the
+  // drawing strip's OBJECT_CHANGE branch — FillChildStampArm, FillChildSync,
+  // BoxMidSync, FibPenSync, PenStackSync, DrawInkLearnNative — none of which can
+  // own an engine layer, plus its ChartRedraw. MEASURED in the stress log as
+  //   chart event UNKNOWN(id=7) ... indicator=15328
+  // i.e. a sibling copy of this indicator re-entered its own strip chain for a
+  // layer write and held the chart thread for fifteen seconds. The name prefix
+  // is the engine's alone (RPlatObjName), so this is exact, not a heuristic.
+  if(id == CHARTEVENT_OBJECT_CHANGE && StringFind(sparam, "BTRS_OBJ_") == 0) return;
   // MT5-ONLY P-MT5-ONECLICK (2026-10-23): ONE RELEASE, ONE CLICK — the same
   // shape as the filter above, one layer down. MT5 can report a single
   // button-up twice (the OBJECT click and then the CHART click, and in the

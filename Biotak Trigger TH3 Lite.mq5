@@ -294,6 +294,9 @@ void OnChartEvent(const int id,
   // MT5Compat\MQL5Compat.mqh, "THE PROGRAMMATIC OBJECT EVENT STORM".
   if((id == CHARTEVENT_OBJECT_CREATE || id == CHARTEVENT_OBJECT_DELETE) &&
      CompatConsumeObjEvent(id, sparam)) return;
+  // MT5-ONLY P-PERF-191 (2026-11-23): the engine layers' own property writes are
+  // not a gesture — see the full note in "Biotak Trigger TH3.mq5".
+  if(id == CHARTEVENT_OBJECT_CHANGE && StringFind(sparam, "BTRS_OBJ_") == 0) return;
   // MT5-ONLY P-MT5-ONECLICK (2026-10-23): ONE RELEASE, ONE CLICK — see the full
   // note in "Biotak Trigger TH3.mq5". MT5 can deliver a single button-up twice;
   // the second copy reads as a second gesture in every shared handler.

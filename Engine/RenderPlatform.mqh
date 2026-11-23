@@ -20,6 +20,20 @@ bool RPlatTimePriceToXY(const long t,const double p,int &x,int &y)
 {
    return ChartTimePriceToXY(0,0,(datetime)t,p,x,y);
 }
+// P-PERF-191: only the TIME half of the projection is the platform's business.
+// The raster owns its own price map (it is taller than the window, so the
+// platform's y — which is clipped to the window — cannot answer for the margin).
+// The price handed to the call only has to be INSIDE the window for the time
+// projection to be independent of it; `RMapUpdate` keeps this midpoint current.
+double g_rpMidPrice=0;
+void RPlatNoteMap(const double pmin,const double pmax){ g_rpMidPrice=0.5*(pmin+pmax); }
+bool RPlatTimeToX(const long t,int &x)
+{
+   double p=g_rpMidPrice;
+   if(!(p>0.0)) p=0.5*(RPlatPriceMin()+RPlatPriceMax());
+   int y=0;
+   return ChartTimePriceToXY(0,0,(datetime)t,p,x,y);
+}
 long RPlatTimeAxisStamp()
 {
    return (long)ChartGetInteger(0,CHART_FIRST_VISIBLE_BAR)*1000003
@@ -63,6 +77,21 @@ void RPlatLayerRefresh(const string objName,const string resName,int w,int h)
    ObjectSetInteger(0,objName,OBJPROP_XSIZE,w);
    ObjectSetInteger(0,objName,OBJPROP_YSIZE,h);
    ObjectSetString(0,objName,OBJPROP_BMPFILE,"::"+resName);
+}
+// P-PERF-191: a pan step is ONE property write per layer — the resource is
+// unchanged, so the terminal blits it from where it already holds it.
+//
+// WHY YOFFSET AND NOT YDISTANCE. The raster is `g_engM` rows taller than the
+// window on BOTH sides (so a pan is a translation, not a re-map), but a bitmap
+// label that is taller than the plot area would paint its margin over the time
+// axis — the one part of the chart a canvas must never touch. OBJPROP_YOFFSET
+// is the platform's own answer: the label stays EXACTLY the plot rect (0,0,w,h)
+// and this selects which `h` rows of the resource it shows. The margin can
+// never escape the plot area by construction, on either platform's clipping
+// rules, and the ride is still one integer per layer.
+void RPlatLayerRide(const string objName,const int yOffset)
+{
+   ObjectSetInteger(0,objName,OBJPROP_YOFFSET,yOffset);
 }
 void RPlatLayerDelete(const string objName)
 {

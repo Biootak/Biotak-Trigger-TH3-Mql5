@@ -798,9 +798,14 @@ void PathPaintRubber(uint &fg[], const int w, const int h)
 {
    if(!s_pathArmed || !s_pathCursorOk) return;
    if(s_pathAnchorT <= 0 || !(s_pathAnchorP > 0)) return;
-   int x1 = 0, y1 = 0, x2 = 0, y2 = 0;
-   if(!RPlatTimePriceToXY((long)s_pathAnchorT, s_pathAnchorP, x1, y1)) return;
-   if(!RPlatTimePriceToXY((long)s_pathCursorT, s_pathCursorP, x2, y2)) return;
+   // P-PERF-191: x still comes from the page (bar spacing is its business), y
+   // from the raster's own map — the buffer carries a margin above and below the
+   // window, so a window-relative y would paint the band `g_engM` rows too high.
+   int x1 = 0, x2 = 0;
+   if(!RPlatTimeToX((long)s_pathAnchorT, x1)) return;
+   if(!RPlatTimeToX((long)s_pathCursorT, x2)) return;
+   int y1 = (int)(RPriceToY(s_pathAnchorP) + 0.5);
+   int y2 = (int)(RPriceToY(s_pathCursorP) + 0.5);
    //--- RPlotSeg/RPlotDot write into the engine's FRONT buffer, which IS `fg` here
    const uint ink = RCol(PATH_COLOR, 255);
    RPlotSeg(x1, y1, x2, y2, ink, PATH_WIDTH, 2);
