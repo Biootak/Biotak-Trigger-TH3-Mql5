@@ -5290,15 +5290,39 @@ void OnABCDMouseEvent(int id, long lparam, double dparam, string sparam) {
             // it hands its anchors to the render, so nothing here has to guess
             // where the hand is. A resting chart with a box on it never enters
             // this block at all.
-            static uint s_bxlProbeMs = 0;
-            const uint _nwMs = GetTickCount();
+            // P-TH3-BAND-13 (2026-11-23) — THE 250 ms GATE WAS THE LAG. THE NET WAS
+            // THE ONLY WRITER, AND IT WAS THROTTLED TO 4 Hz.
+            //
+            // MEASURED (13:14:20-13:14:22, XAUUSDb M1, a live drag of the box):
+            //
+            //   [BDR] win=1016ms steps=1 skip=23 paints=1 budget=88ms geo_avg=76us   rend_avg=963us
+            //   [BDR] win=1000ms steps=2 skip=21 paints=2 budget=36ms geo_avg=2013us rend_avg=711us
+            //   [BDR] win=1062ms steps=2 skip=33 paints=3 budget=16ms geo_avg=227us  rend_avg=375us
+            //
+            // Read the columns: the hand makes 24-35 held moves a second, and the
+            // ladder re-derived on ONE OR TWO of them. Everything else is cheap —
+            // geo 0.08-2 ms, render 0.4-1 ms, and `paint=0/0 pn=0` in [mvus-avg]
+            // says the terminal's own frame costs nothing measurable. So the work is
+            // not slow; it is NOT HAPPENING. `skip=33` is the lag, verbatim.
+            //
+            // The cause is this gate. The comment above it claimed the terminal's
+            // OBJECT_DRAG was "the gesture's real cadence on MT5 — measured at ~64/s,
+            // P-PERF-201". The same file's own P-TH3-LIVE-DRAG note says the opposite
+            // and is the one the live log agrees with: «MT5 speaks OBJECT_DRAG only
+            // every 0.6-1.6 s». Today's journal confirms it — 22 OBJECT_DRAG events
+            // in the whole session, and the last two were not even our box
+            // (`nm="M1 Rectangle 12617"`). So this branch is not a net under a fast
+            // channel; it is the ONLY channel, and it was capped at 4 Hz.
+            //
+            // With the gate gone, every held move re-reads the four anchors and the
+            // render's own memo (`s_blT1..s_blP2`) returns before touching an object
+            // when they did not move — a still frame costs four compares, which is
+            // what the gate was trying to save and is not worth 30 dropped frames a
+            // second. The cost is bounded by the numbers above: 35 moves x 1 ms of
+            // render is 3.5 % of one core.
             bool _gMoved = false;
             uint _gt0 = (uint)GetMicrosecondCount();
-            if(s_bxlProbeMs == 0 || _nwMs < s_bxlProbeMs || _nwMs - s_bxlProbeMs >= 250)
-            {
-                s_bxlProbeMs = _nwMs;
-                _gMoved = TH3BaseLadderGeometryMoved();   // the net, 4/s
-            }
+            _gMoved = TH3BaseLadderGeometryMoved();   // every held move, not 4/s
             uint _gt1 = (uint)GetMicrosecondCount();
             if(_gMoved)
             {
