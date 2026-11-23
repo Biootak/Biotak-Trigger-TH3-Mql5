@@ -80,6 +80,77 @@ string s_th3BxlTxt[2 * TH3_BXL_SIDE + 1];
 string s_th3BxlCapTxt = "";
 bool   s_th3BxlMidSwept = false;   // the even-rung band sweep already ran under THIS ink
 
+//=============================================================================
+// P-PERF-204 (2026-11-23) — ON MT5 A READ IS THE EXPENSIVE THING, SO READ ONCE.
+//
+// MEASURED on the live XAUUSDb,M15 drag (TH3_FOCUS_XAUUSDb_15, 05:37 — the object
+// path this build ships, canvas disarmed):
+//   [BDR] win=1031ms steps=30 skip=6 paints=18 geo_avg=2778us rend_avg=5242us
+//         rend_max=74647us | in[band_avg=40us rung_avg=86us cap_avg=3us] obj=248
+// Four `ObjectGet*` cost 2.8 ms; a render whose real object writes cost 0.13 ms
+// costs 5.2 ms. The difference is not work, it is the terminal: a synchronous
+// object read on MT5 is a round trip through the chart thread, and this chart
+// answers one in ~700 us — so EVERY read the gesture makes is paid at that price,
+// and the drag made ~19 of them per step (the move-stream probe 4, the render's
+// `ObjectFind` + 4, the drag body's 4, the render again 5, `HandLinesSelection-
+// Guard` up to 6). MT4 reads the same numbers and nobody counts them, which is
+// exactly why «مال متاترید 4 خیلی سریع هستش».
+//
+// Three rules, and they are all "do what MT4's free read lets it do for free":
+//   1. THE PROBE'S FOUR NUMBERS ARE THE RENDER'S INPUT. The move stream already
+//      read t1/t2/p1/p2 microseconds before the render asked for the same four;
+//      handing them over deletes five round trips per step, and the render's own
+//      `ObjectFind` was answered by that read anyway (a missing box returns 0,
+//      which its guard already treats as "sweep"). The drag body does the same:
+//      the four anchors it reads for the height decision are the render's input.
+//   2. THE FAMILY-ALIVE PROBE IS A HEAL, NOT A PER-FRAME QUESTION. `ObjectFind`
+//      on one rung existed to rebuild a family the deinit (or an older build)
+//      wiped. Twice a second answers that; forty-eight times a second is forty-
+//      eight round trips the gesture paid for a fact that had not changed.
+//   3. NOTHING ELSE IN THE PASS MAY READ. `ObjectFind`, `ObjectMove` and
+//      `ObjectSet*` are enqueues and cost microseconds (measured: the whole rung
+//      loop, probe and writes included, is 86 us per step) — only `ObjectGet*`
+//      waits for the chart thread. So the pass reads exactly once and then only
+//      writes, which is the shape MT4 has for free.
+//=============================================================================
+#define TH3_BXL_ALIVE_MS      500   // ms between family-alive heals
+
+// The anchors the LAST probe read, waiting for the render that follows it. One
+// shot: the render clears the flag, so a stale pair can never outlive the pass
+// that earned it (a still box stores the same numbers anyway).
+bool     s_th3BxlProbeOk = false;
+datetime s_th3BxlProbeT1 = 0, s_th3BxlProbeT2 = 0;
+double   s_th3BxlProbeP1 = 0.0, s_th3BxlProbeP2 = 0.0;
+uint     s_th3BxlProbeMs = 0;   // when the seed was taken — a seed is fresh or it is ignored
+uint     s_th3BxlAliveMs = 0;   // when the family-alive heal last asked the chart
+uint     s_th3BxlRendMs  = 0;   // when this memo last described the LIVE box
+
+// A pass asked for in the same frame as one that already ran has nothing to add:
+// the memo it would rebuild is the memo that is already there. This is the guard
+// `UpdateAllTH3Objects` uses, because the drag body calls it right after the
+// render it already paid for (5 more synchronous reads for a picture that cannot
+// have changed). A settings-row repaint is never this close to a drag render, so
+// that path still re-renders.
+bool TH3BaseLadderJustRendered()
+{
+   if(s_th3BxlRendMs == 0) return false;
+   const uint now = GetTickCount();
+   if(now < s_th3BxlRendMs) return true;
+   return (now - s_th3BxlRendMs) <= 16;
+}
+
+// Hand the render a pair of anchors that were already read. The four values must
+// be the box's LIVE ones; a zero in any of them is "no box", which leaves the
+// flag clear so the render's own probe runs and sweeps.
+void TH3BaseLadderSeedAnchors(const datetime t1, const datetime t2,
+                              const double p1, const double p2)
+{
+   s_th3BxlProbeOk = (t1 > 0 && t2 > 0 && p1 > 0.0 && p2 > 0.0);
+   s_th3BxlProbeT1 = t1; s_th3BxlProbeT2 = t2;
+   s_th3BxlProbeP1 = p1; s_th3BxlProbeP2 = p2;
+   s_th3BxlProbeMs = GetTickCount();
+}
+
 // P-TH3-BAND-07 — THE WITNESS NO BUILD SWITCH CAN COMPILE AWAY (P-UI-230-W's shape,
 // `ZBWitness`). `DrawStripDiagEmit` is a NOP in a shipped build (P-PERF-181), so the
 // ONE fact this fix stands on — "does the terminal publish the dragged box's anchors
@@ -156,6 +227,9 @@ bool TH3BaseLadderGeometryMoved()
    datetime t2 = (datetime)ObjectGetInteger(0, TH3_BASE_EDITOR, OBJPROP_TIME, 1);
    double   p1 = ObjectGetDouble(0, TH3_BASE_EDITOR, OBJPROP_PRICE, 0);
    double   p2 = ObjectGetDouble(0, TH3_BASE_EDITOR, OBJPROP_PRICE, 1);
+   // P-PERF-204: these four numbers ARE the render's input — hand them over so the
+   // pass that follows does not buy the same round trips a second time.
+   TH3BaseLadderSeedAnchors(t1, t2, p1, p2);
    if(t1 <= 0 || t2 <= 0 || p1 <= 0.0 || p2 <= 0.0) return false;
    bool moved = (t1 != s_th3BxlT1 || t2 != s_th3BxlT2 || p1 != s_th3BxlP1 || p2 != s_th3BxlP2);
    if(moved)
@@ -255,6 +329,11 @@ void TH3BaseLadderSweep()
    for(int k = 0; k < 2 * TH3_BXL_SIDE + 1; k++) s_th3BxlTxt[k] = "";   // P-PERF-202
    s_th3BxlCapTxt = "";
    s_th3BxlMidSwept = false;
+   // P-PERF-204: a swept family is not alive, so the next pass must ask the chart
+   // again; and a seed taken from the family that just died is not this box's.
+   s_th3BxlAliveMs = 0;
+   s_th3BxlProbeOk = false;
+   s_th3BxlRendMs = 0;
 }
 
 // P-TH3-BAND-08 — THE CAPTION'S VISIT, ON THE CLOCK BOTH ENTRIES ALREADY RUN.
@@ -295,12 +374,32 @@ void TH3BaseLadderRender()
    // The BAND is the seat, never the saved number: while a B drag draws one the
    // number is still 0 until the release, and its LIVE geometry is the truth.
    // A box that is gone takes its ladder with it (Touch rule 2).
-   if(ObjectFind(0, TH3_BASE_EDITOR) < 0) { TH3BaseLadderSweep(); return; }
-
-   datetime t1 = (datetime)ObjectGetInteger(0, TH3_BASE_EDITOR, OBJPROP_TIME, 0);
-   datetime t2 = (datetime)ObjectGetInteger(0, TH3_BASE_EDITOR, OBJPROP_TIME, 1);
-   double   p1 = ObjectGetDouble(0, TH3_BASE_EDITOR, OBJPROP_PRICE, 0);
-   double   p2 = ObjectGetDouble(0, TH3_BASE_EDITOR, OBJPROP_PRICE, 1);
+   //
+   // P-PERF-204: unless a caller that ALREADY read this box handed the anchors
+   // over (TH3BaseLadderSeedAnchors). Then this pass costs zero terminal reads —
+   // the four numbers are the same ones, taken microseconds earlier, and the
+   // `ObjectFind` the old shape opened with was answered by them (a missing box
+   // reads 0, which the guard below turns into the same sweep).
+   datetime t1, t2;
+   double   p1, p2;
+   const uint seedNow = GetTickCount();
+   const bool seedFresh = s_th3BxlProbeOk && s_th3BxlProbeMs != 0 &&
+                          (seedNow < s_th3BxlProbeMs || seedNow - s_th3BxlProbeMs <= 50);
+   if(seedFresh)
+   {
+      t1 = s_th3BxlProbeT1; t2 = s_th3BxlProbeT2;
+      p1 = s_th3BxlProbeP1; p2 = s_th3BxlProbeP2;
+   }
+   else
+   {
+      s_th3BxlProbeOk = false;
+      if(ObjectFind(0, TH3_BASE_EDITOR) < 0) { TH3BaseLadderSweep(); return; }
+      t1 = (datetime)ObjectGetInteger(0, TH3_BASE_EDITOR, OBJPROP_TIME, 0);
+      t2 = (datetime)ObjectGetInteger(0, TH3_BASE_EDITOR, OBJPROP_TIME, 1);
+      p1 = ObjectGetDouble(0, TH3_BASE_EDITOR, OBJPROP_PRICE, 0);
+      p2 = ObjectGetDouble(0, TH3_BASE_EDITOR, OBJPROP_PRICE, 1);
+   }
+   s_th3BxlProbeOk = false;                  // one shot: never outlive the pass that earned it
    if(t1 <= 0 || t2 <= 0 || p1 <= 0.0 || p2 <= 0.0) { TH3BaseLadderSweep(); return; }
 
    double top    = MathMax(p1, p2);
@@ -324,13 +423,31 @@ void TH3BaseLadderRender()
    // move-stream probe will compare against. Stored before the memo returns, so a
    // still frame leaves them correct too.
    s_th3BxlT1 = t1; s_th3BxlT2 = t2; s_th3BxlP1 = p1; s_th3BxlP2 = p2;
+   // P-PERF-204: from here the memo describes the LIVE box, so a second pass asked
+   // for in the same frame (UpdateAllTH3Objects does exactly that — the drag body
+   // calls both) can answer "already current" without buying the read again.
+   s_th3BxlRendMs = GetTickCount();
 
    string ink = TH3BaseLadderInkKey();
    string key = DoubleToString(centre, 8) + "|" + DoubleToString(box, 8) + "|" +
                 TimeToString(tL) + "|" + TimeToString(tR) + "|" + ink;
    // A still frame costs zero writes; the rung probe is what heals a family the
    // deinit (or an older build) swept under a memo that survived it.
-   bool familyAlive = (ObjectFind(0, TH3BaseLadderName("L_", 1)) >= 0);
+   //
+   // P-PERF-204: that probe is a HEAL, not a per-frame question. It answers "is
+   // this family still on the chart", which changes only when something wipes it
+   // — and the answer cost the gesture one synchronous round trip per step (48 a
+   // second at the measured rate). Twice a second is the heal; between asks the
+   // family is assumed alive, and any wipe is rebuilt within TH3_BXL_ALIVE_MS.
+   const uint aliveNow = GetTickCount();
+   bool probeAlive = (s_th3BxlAliveMs == 0 || aliveNow < s_th3BxlAliveMs ||
+                      aliveNow - s_th3BxlAliveMs >= TH3_BXL_ALIVE_MS);
+   bool familyAlive = true;
+   if(probeAlive)
+   {
+      familyAlive = (ObjectFind(0, TH3BaseLadderName("L_", 1)) >= 0);
+      s_th3BxlAliveMs = aliveNow;
+   }
    if(key == s_th3BxlKey && familyAlive) return;
    // P-TH3-BAND-07: a family that had to be REBUILT wears none of our ink yet, so
    // the ink is written with it. A pass whose ink key is unchanged — the live drag,

@@ -1591,7 +1591,10 @@ void UpdateAllTH3Objects() {
     // because it calls this on every press.
     // P-TH3-BAND-04 (ported): the B box is its OWN surface - render its ladder
     // ABOVE the no-pattern out below, so a chart with only a box draws rungs.
-    TH3BaseLadderRender();
+    // P-PERF-204: unless the pass that just ran IS this frame's picture. The drag
+    // body renders the ladder and then calls this; asking again would pay five
+    // more synchronous reads for a memo that already describes the live box.
+    if(!TH3BaseLadderJustRendered()) TH3BaseLadderRender();
     if(patCount <= 0) return;
     for(int i = 0; i < patCount; i++) {
         string patName = g_th3Patterns.items[i].name;
@@ -4768,6 +4771,9 @@ void TH3BaseEditorOnDrag()
     if(pipsMoved) RuntimeSettingsSaveOverridesThrottled();
     _fSave = CompatUsNow() - _fS;
     _fS = CompatUsNow();
+    // P-PERF-204: the four anchors this body just read ARE the render's input —
+    // the ladder pass below buys no round trips of its own.
+    TH3BaseLadderSeedAnchors(ta, tb, a, b);
     TH3BaseLadderRender();   // P-TH3-BAND-04: rungs follow the live anchors
     _fRung = CompatUsNow() - _fS;
     _fS = CompatUsNow();
@@ -5204,6 +5210,22 @@ void OnABCDMouseEvent(int id, long lparam, double dparam, string sparam) {
         // — with the latch that makes the render own its frame for the gesture
         // (P-PERF-200 in TH3Tool_BandLadder). A resting chart still pays four
         // compares per move and nothing else.
+        // P-PERF-204 (2026-11-23) — TWO CHANNELS, AND EACH PAYS ONE READ NOW.
+        //
+        // MEASURED (TH3_FOCUS_XAUUSDb_15, 05:37): the move stream rendered 30
+        // times a second AND the terminal's own OBJECT_DRAG on the same box fired
+        // ~18 times a second — two writers re-deriving one ladder from two sets of
+        // four synchronous reads, and the render each of them called bought the
+        // same four numbers a THIRD time. On MT5 `ObjectGet*` is a round trip
+        // through the chart thread (~700 us on this chart, so four of them are
+        // 2.8 ms) while `ObjectFind`/`ObjectMove`/`ObjectSet*` are enqueues that
+        // cost microseconds — which is why a render whose writes measure 0.13 ms
+        // measured 5.2 ms. The probe's numbers are now handed to the render
+        // (TH3BaseLadderSeedAnchors), so each channel pays exactly one read per
+        // event and nothing else. Both channels stay: the terminal's commit notice
+        // is coarser than its commits (30 of 36 held moves found the box moved
+        // while only ~18 OBJECT_DRAGs arrived), so standing one down would drop
+        // frames the hand can see.
         if(!TH3SessionActive() && !TH3BaseMarkArmed() && !IsIndicatorHidden())
         {
             // P-FOCUS (TEMPORARY, remove with the step-b lag fix): the step the
