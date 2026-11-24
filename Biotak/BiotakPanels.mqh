@@ -2247,12 +2247,9 @@ void PnlSpecBuild(const int item)
        PnlSpecAdd(3, PNL_K_SEC, -1, 0, "", "", "LAYOUT", 1);
        PnlSpecAdd(3, PNL_K_LEGACY, 6, 1, "wave");
     }
-    // TH3TOOL-ON (2026-09-19): the TH3 card is back. Its 8 settings keep their
-    // addresses (g_PnlRows[5] was left dormant at 8), so a persisted OV/GV from
-    // before the retirement still loads into the row it was written for.
-    // P-TH3-PB-MAN (2026-09-21): row 8 APPENDED — the hand-typed pivot base, in
-    // pips. Appended last, so rows 0..7 keep their addresses AND their display
-    // order; the BASE band renders after LABELS.
+    // TH3TOOL-ON (2026-09-19): rows 0..7 retain their addresses so persisted
+    // overrides keep their meaning. Row 8 is the box's own P/S caption; BASE
+    // PIPS remains row 9 and MAGNET remains row 10.
     // P-UI-126 (2026-09-25): the retired VIEW LOCK card (slot 4, one dormant row kept
    // for the address space) is REVIVED as the hover chip's own card. The chip stopped
    // chasing the orb («این حالت‌ها گوشه هم باید درست بشه») and got a place and a mode
@@ -2264,7 +2261,7 @@ void PnlSpecBuild(const int item)
       PnlSpecAdd(4, PNL_K_SEC, -1, 0, "", "", "THE CHIP", 1);
       PnlSpecAdd(4, PNL_K_LEGACY, 0, 1, "tag");
    }
-   else if(item == 5)   // TH3 TOOL (violet) — 9 settings / 13 display rows
+   else if(item == 5)   // TH3 TOOL (violet) — 11 settings / 17 display rows
     {
        PnlSpecAdd(5, PNL_K_SEC, -1, 0, "", "", "ENGINE", 3);
        PnlSpecAdd(5, PNL_K_LEGACY, 0, 1, "power");
@@ -2278,11 +2275,12 @@ void PnlSpecBuild(const int item)
        PnlSpecAdd(5, PNL_K_LEGACY, 6, 1, "droplet");
        PnlSpecAdd(5, PNL_K_SEC, -1, 0, "", "", "LABELS", 1);
        PnlSpecAdd(5, PNL_K_LEGACY, 7, 1, "tag");
-       PnlSpecAdd(5, PNL_K_SEC, -1, 0, "", "", "BASE", 1);
-       PnlSpecAdd(5, PNL_K_LEGACY, 8, 1, "sigma");
+       PnlSpecAdd(5, PNL_K_SEC, -1, 0, "", "", "BASE", 2);
+       PnlSpecAdd(5, PNL_K_LEGACY, 8, 1, "tag");
+       PnlSpecAdd(5, PNL_K_LEGACY, 9, 1, "sigma");
        // P-TH3-BAND-09 (ported): the B box's OHLC magnet switch.
        PnlSpecAdd(5, PNL_K_SEC, -1, 0, "", "", "MAGNET", 1);
-       PnlSpecAdd(5, PNL_K_LEGACY, 9, 1, "crosshair");
+       PnlSpecAdd(5, PNL_K_LEGACY, 10, 1, "crosshair");
     }
    else if(item == 6)   // HTF CANDLES — 13 settings / 14 display rows
    {                    // the 4 colours fold into ONE .cset row
@@ -3571,13 +3569,9 @@ void PnlSetDef(const int item,const int row,int &kind,string &label,
     {
        if(row==0)       { kind=1; label="ALWAYS SHOWN"; }
     }
-    // TH3TOOL-ON (2026-09-19): restored from TH3TOOL-OFF.
-    // P-TH3-PB-MAN (2026-09-21): BASE PIPS is the trailing fallthrough, like
-    // VOL NORM on card 3 — `tools/panel-mt4-sim.py` derives the
-    // fallthrough's row as "how many row branches preceded it", so it MUST be
-    // the LAST branch or the simulator drops a row from the proof. SHOW LABELS
-    // therefore gets its own EXPLICIT branch above (the wiring audit also
-    // needs it: it reads the trailing statement as answering only row 8).
+    // TH3TOOL-ON (2026-09-19): restored from TH3TOOL-OFF. BASE PIPS is an
+    // explicit row because the simulator derives the trailing fallthrough's
+    // address from the number of preceding branches; MAGNET is the last row.
     else if(item==5)   // TH3 TOOL
     {
        if(row==0)       { kind=1; label="ENABLED"; }
@@ -3591,10 +3585,11 @@ void PnlSetDef(const int item,const int row,int &kind,string &label,
        else if(row==5)  { kind=4; label="COLOR"; }
        else if(row==6)  { kind=4; label="PIP COLOR"; }
        else if(row==7)  { kind=1; label="SHOW LABELS"; }
+       else if(row==8)  { kind=1; label="BOX P/S LABEL"; }
        // 0 = OFF: the pattern timeframe's own ATR answers (the shipped default
        // before this knob). Same bound the load clamp reads, so the slider can
        // always reproduce what it saved.
-       else if(row==8)  { label="BASE PIPS"; minV=0; maxV=2000; step=1; unit="p"; }
+       else if(row==9)  { label="BASE PIPS"; minV=0; maxV=2000; step=1; unit="p"; }
        // P-TH3-BAND-09 (ported): the B box's OHLC magnet - ON by default.
        else             { kind=1; label="MAGNET"; }
     }
@@ -4452,8 +4447,9 @@ double PnlDefValSet(const int item,const int row)
                if(row==3) return FactoryDefault(FF_TH3_WIDTH);
                if(row==4) return (int)FactoryDefault(FF_TH3_STYLE);
                if(row==7) return (FactoryDefault(FF_TH3_SHOW_LABELS)>0.5)?1.0:0.0;
-               if(row==8) return FactoryDefault(FF_TH3_PIVOT_BASE);   // P-TH3-PB-MAN (0 = OFF, the pattern TF's own ATR)
-       if(row==9) return FactoryDefault(FF_ENABLE_MAGNET);    // P-TH3-BAND-09 (ON by default)
+               if(row==8) return (FactoryDefault(FF_TH3_BASE_LABEL)>0.5)?1.0:0.0;
+               if(row==9) return FactoryDefault(FF_TH3_PIVOT_BASE);   // P-TH3-PB-MAN (0 = OFF, the pattern TF's own ATR)
+       if(row==10) return FactoryDefault(FF_ENABLE_MAGNET);    // P-TH3-BAND-09 (ON by default)
                return 3;
        case 6: if(row==0) return 0.0;                   // HTF off by default
               if(row==1)
@@ -4718,8 +4714,9 @@ double PnlCurrentSet(const int item,const int row)
                if(row==3) return g_th3Width;
                if(row==4) return (int)g_th3Style;
                if(row==7) return g_showTH3Labels?1.0:0.0;
-               if(row==8) return g_th3BaseRangePips;   // P-TH3-PB-MAN (0 = OFF, the pattern TF's own ATR)
-               if(row==9) return g_enableMagnet?1.0:0.0;  // P-TH3-BAND-09
+               if(row==8) return g_showTH3BaseLabel?1.0:0.0;
+               if(row==9) return g_th3BaseRangePips;   // P-TH3-PB-MAN (0 = OFF, the pattern TF's own ATR)
+               if(row==10) return g_enableMagnet?1.0:0.0;  // P-TH3-BAND-09
                return 0;
        case 6: if(row==0) return g_UI.showHTF?1.0:0.0;
                if(row==1) return HTFOptionFromPeriod(g_HTFPeriod);
@@ -5125,15 +5122,16 @@ int PnlApplySet(const int item,const int row,const double v)
          else if(row==3)  { g_th3Width=ClampInt((int)MathRound(v),1,5); flags=REFRESH_TH3; }
          else if(row==4)  { g_th3Style=NativeStyleFromIdx((int)MathRound(v)); flags=REFRESH_TH3; }
          else if(row==7)  { g_showTH3Labels=(v>0.5); flags=REFRESH_TH3; }
+         else if(row==8)  { g_showTH3BaseLabel=(v>0.5); flags=REFRESH_TH3; }
          // P-TH3-PB-MAN: the hand-typed pivot base, in pips. 0 = OFF (the
          // pattern TF's own ATR). A ladder input, so it re-steps every
          // pattern exactly like the rows above (REFRESH_TH3 owns the redraw
          // AND the throttled OV_ persist in ApplyRefreshFlags).
          // P-TH3-PB-UI: typing also re-projects the editor band around its
          // own centre (0 deletes it) — the band and the row never disagree.
-         else if(row==8)  { g_th3BaseRangePips=MathMax(0.0,v); TH3BaseEditorSync(); flags=REFRESH_TH3; }
+         else if(row==9)  { g_th3BaseRangePips=MathMax(0.0,v); TH3BaseEditorSync(); flags=REFRESH_TH3; }
          // P-TH3-BAND-09 (ported): the magnet paints nothing - no REFRESH_TH3.
-         else if(row==9)  { g_enableMagnet=(v>0.5); RuntimeSettingsSaveOverridesThrottled(); }
+         else if(row==10) { g_enableMagnet=(v>0.5); RuntimeSettingsSaveOverridesThrottled(); }
          break;
        case 6:   // HTF CANDLES
          // P-HTF-PROBE (2026-09-30, Touch rule 5): "the shadow vanished and the body

@@ -378,7 +378,15 @@ void UIDragBudgetEnd()
 string PnlFracKeyShared(const int item) { return "BIOMENU_PNL_" + IntegerToString(item) + "_F"; }
 void InitializeUISupport()
 {
+#ifndef BUILD_LITE
+   bool th3LabelsBefore = g_showTH3Labels;
+   bool th3BaseLabelBefore = g_showTH3BaseLabel;
+#endif
    RuntimeSettingsLoadOverrides();
+#ifndef BUILD_LITE
+   if(th3LabelsBefore != g_showTH3Labels || th3BaseLabelBefore != g_showTH3BaseLabel)
+      UpdateAllTH3Objects();
+#endif
    // P-UI-229: reconcile custom-price armed state with the lock just loaded (CPL).
    CustomPriceLineOwnArm(g_cpLineArmed);
    SyncTHFlagsFromMode();   // OV-loaded flags must match the restored g_thLabelsMode

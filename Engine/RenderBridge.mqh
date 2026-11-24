@@ -61,6 +61,7 @@ bool g_rbrStageLines=false, g_rbrStageLabels=false;
 int  g_rbrLCursor=0, g_rbrTCursor=0;   // per-pass order cursors (O(N) steady staging)
 bool g_rbrDirtyUnder=false, g_rbrDirtyTexts=false;
 bool g_rbrMaskInited=false, g_rbrLineShow=true, g_rbrTextShow=true;
+bool g_rbrBgShow=false, g_rbrZgShow=false;
 bool g_rbrLastHidden=false;
 
 struct RBrLineRec { string name; double price; uint argb; int style; int width; bool seen; };
@@ -97,7 +98,7 @@ struct RBrZoneRec {
 RBrZoneRec g_rbrZones[];
 int  g_rbrZCursor=0;
 bool g_rbrStageZones=false, g_rbrDirtyZones=false;
-bool g_rbrZoneShow=true;   // the zone layer's mask (F + the MID ZONES master)
+bool g_rbrZoneShow=true;   // the normal zone family's switch (F + MID ZONES)
 // P-PERF-117 (2026-10-17, MT5-ONLY): are the recs below the picture of the
 // CURRENT basis? A render that can see the family stages it, and Commit marks
 // the store fresh; the one render that cannot - the OFF branch of RenderZones -
@@ -110,6 +111,26 @@ bool g_rbrZonesStale=true;
 bool RBridgeActive() { return g_rbrArmed; }
 bool RBridgeZonesStale() { return g_rbrZonesStale; }
 void RBridgeZonesMarkStale() { g_rbrZonesStale=true; }   // the OFF render skipped the staging
+
+void RBridgeSyncUnderMask(const bool linesWanted)
+{
+   RSceneUnderLinesVisible(linesWanted);
+   if(g_engObjBg=="") return;
+   const bool wantBg=(!g_rbrLastHidden && linesWanted);
+   if(g_rbrMaskInited && g_rbrBgShow==wantBg) return;
+   if(ObjectFind(0,g_engObjBg)>=0) RPlatLayerTimeframes(g_engObjBg,wantBg);
+   g_rbrBgShow=wantBg;
+}
+
+void RBridgeSyncZoneMask(const bool zonesWanted)
+{
+   RSceneZonesVisible(zonesWanted);
+   if(g_engObjZg=="") return;
+   const bool wantZg=(!g_rbrLastHidden && (zonesWanted || g_rDrawPatBands));
+   if(g_rbrMaskInited && g_rbrZgShow==wantZg) return;
+   if(ObjectFind(0,g_engObjZg)>=0) RPlatLayerTimeframes(g_engObjZg,wantZg);
+   g_rbrZgShow=wantZg;
+}
 
 // P-PERF-158 (2026-10-29) — THE STAGING STORE GROWS IN BLOCKS, NOT ONE REC AT A
 // TIME.
@@ -211,6 +232,7 @@ void RBridgeInit()
    g_rbrStageZones=false; g_rbrZCursor=0; g_rbrZoneShow=true;
    g_rbrZonesStale=true;   // P-PERF-117: the store was just emptied
    g_rbrMaskInited=false; g_rbrLastHidden=true;   // no paint before the first mask sync
+   g_rbrBgShow=false; g_rbrZgShow=false;
    g_engManageTimer=false;     // the product's 250 ms timer is not ours to re-arm
    g_engUnderBack=false;       // ladder lines draw OVER the candles, like their HLINEs did
    g_engUnderZ=2;              // above zones (0) and Factor's line rung (1)
@@ -547,9 +569,10 @@ void RBridgeZoneFamilyMask(const bool show)
    if(!g_rbrArmed) return;
    const bool want=(show && !g_rbrLastHidden);
    if(g_rbrZoneShow==want) return;
-   if(!REngineEnsure()) return;
-   RPlatLayerTimeframes(g_engObjZg,want);
    g_rbrZoneShow=want;
+   if(!REngineEnsure()) return;
+   RBridgeSyncZoneMask(want);
+   if(!g_rbrLastHidden) REnginePaint();
 }
 
 //==================== commit (end of the render pass) ===============
@@ -787,6 +810,7 @@ void RBrPushBands()
       tmp[i].visible=g_rbrPatBands[i].visible;
    }
    RSceneSetPatBands(tmp,n);
+   RBridgeSyncZoneMask(!g_rbrLastHidden && g_rbrZoneShow);
 }
 
 void RBrPushDots()
@@ -1130,10 +1154,11 @@ void RBridgePump(const bool hidden,const bool linesVisible,const bool zonesVisib
    if(!g_rbrMaskInited || g_rbrLineShow!=wantLines || g_rbrTextShow!=wantTexts ||
       g_rbrZoneShow!=wantZones)
    {
-      RPlatLayerTimeframes(g_engObjBg,wantLines);
+      g_rbrLineShow=wantLines; g_rbrTextShow=wantTexts; g_rbrZoneShow=wantZones;
+      RBridgeSyncUnderMask(wantLines);
+      RBridgeSyncZoneMask(wantZones);
       RPlatLayerTimeframes(g_engObjFg,wantTexts);
-      RPlatLayerTimeframes(g_engObjZg,wantZones);
-      g_rbrLineShow=wantLines; g_rbrTextShow=wantTexts; g_rbrZoneShow=wantZones; g_rbrMaskInited=true;
+      g_rbrMaskInited=true;
    }
 #ifdef BTRS_SCENE_DUMP
    RBridgeDumpTick();      // the timer net also has to serve a settled chart
@@ -1196,9 +1221,9 @@ void RBridgePump(const bool hidden,const bool linesVisible,const bool zonesVisib
          const string pf = IntegerToString(g_engReady ? 1 : 0) + "|" +
                            IntegerToString(g_engW) + "x" + IntegerToString(g_engH) +
                            " hid=" + IntegerToString(hidden ? 1 : 0) +
-                           " mask=" + IntegerToString(g_rbrLineShow ? 1 : 0) +
+                           " mask=" + IntegerToString(g_rbrBgShow ? 1 : 0) +
                                      IntegerToString(g_rbrTextShow ? 1 : 0) +
-                                     IntegerToString(g_rbrZoneShow ? 1 : 0) +
+                                     IntegerToString(g_rbrZgShow ? 1 : 0) +
                            " lay=" + IntegerToString(ObjectFind(0, g_engObjBg) >= 0 ? 1 : 0) +
                                      IntegerToString(ObjectFind(0, g_engObjFg) >= 0 ? 1 : 0) +
                                      IntegerToString(ObjectFind(0, g_engObjZg) >= 0 ? 1 : 0) +
@@ -1207,6 +1232,7 @@ void RBridgePump(const bool hidden,const bool linesVisible,const bool zonesVisib
                            " stg=" + IntegerToString(ArraySize(g_rbrLines)) +
                                      "/" + IntegerToString(ArraySize(g_rbrTexts)) +
                                      "/" + IntegerToString(ArraySize(g_rbrZones)) +
+                                     "/pb=" + IntegerToString(ArraySize(g_rbrPatBands)) +
                            " ink=" + IntegerToString(inkBg) + "/" + IntegerToString(inkZg) +
                                      "/" + IntegerToString(inkFg) +
                            " pres=" + IntegerToString(g_rUnderPresented) + ":" + IntegerToString(g_rSceneVer) +

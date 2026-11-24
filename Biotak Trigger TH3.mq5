@@ -982,12 +982,6 @@ void OnTimer()
     // for a timer to chase.)
     LegMeasureExpireSweep();
 
-    // P-TH3-BAND-08 (ported from MT4): the B box's P=/S= caption is a 2 s
-    // glance. One compare while no box is on the chart, one delete + frame
-    // when the visit ends. Full entry ONLY - Lite compiles TH3Tool.mqh out
-    // behind #ifndef BUILD_LITE, so that tree has no ladder to sweep.
-    TH3BaseLadderCaptionSweep();
-
     // P-LM-16b: the handles' third riding channel — the net under MOUSE_MOVE
     // (drag-pans) and CHART_CHANGE (wheel, keys, auto-scroll). Guarded writes:
     // a chart that has not moved costs one loop of reads and no ObjectSet*.

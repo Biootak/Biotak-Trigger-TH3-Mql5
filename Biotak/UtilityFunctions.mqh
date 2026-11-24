@@ -1161,7 +1161,14 @@ void ThrottledChartRedraw(bool forceRedraw = false) {
 // the same owner. MQL resolves globals top-down, so this cannot stay below.
 static bool s_dfrPending = false;   // a frame the budget DEFERRED and still owes
 
+#ifdef BIOTAK_RENDER_ENGINE
+bool REnginePaintNoRequest();
+#endif
+
 void DragFrameRedraw() {
+#ifdef BIOTAK_RENDER_ENGINE
+    REnginePaintNoRequest();   // flush the latest deferred canvas scene before its frame
+#endif
     ChartRedraw();
     // A frame was painted, so nothing is owed any more (P-PERF-198).
     s_dfrPending = false;

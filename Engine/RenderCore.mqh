@@ -38,6 +38,8 @@ bool   g_engReady=false;
 // the three full-screen layers back behind the product's back.
 bool   g_rEngineLive=true;
 string g_engResFg="",g_engResBg="",g_engResZg="",g_engObjFg="",g_engObjBg="",g_engObjZg="";
+bool   g_rPaintDeferred=false;
+bool   g_rSuppressRedraw=false;
 
 //==================== [2] Scene =====================================
 // RLine.style is ENUM_LINE_STYLE as int (0=SOLID .. 4=DASHDOTDOT); the engine
@@ -83,6 +85,9 @@ bool  g_rBandsSorted=true;
 int   g_rSceneVer=1;   // the UNDER slot (bands + lines) content version
 int   g_rTextsVer=0;   // the FRONT slot content version (texts + segments)
 int   g_rZonesVer=0;   // the ZONE slot content version
+bool  g_rDrawUnderLines=true;
+bool  g_rDrawZones=true;
+bool  g_rDrawPatBands=false;
 
 void RSceneClear()
 {
@@ -90,7 +95,20 @@ void RSceneClear()
    ArrayResize(g_rSegs,0); ArrayResize(g_rPatBands,0); ArrayResize(g_rPatDots,0);
    ArrayResize(g_rZones,0);
    g_rLinesSorted=true; g_rBandsSorted=true;
+   g_rDrawUnderLines=true; g_rDrawZones=true; g_rDrawPatBands=false;
    g_rSceneVer++; g_rTextsVer++; g_rZonesVer++;
+}
+void RSceneUnderLinesVisible(const bool visible)
+{
+   if(g_rDrawUnderLines==visible) return;
+   g_rDrawUnderLines=visible;
+   g_rSceneVer++;
+}
+void RSceneZonesVisible(const bool visible)
+{
+   if(g_rDrawZones==visible) return;
+   g_rDrawZones=visible;
+   g_rZonesVer++;
 }
 void RSceneReserveLines(int n){ ArrayResize(g_rLines,0,n+16); }
 void RSceneReserveBands(int n){ ArrayResize(g_rBands,0,n+16); }
@@ -132,11 +150,16 @@ void RSceneSetSegs(RSeg &src[],int count)
 void RSceneSetPatBands(RPatBand &src[],int count)
 {
    ArrayResize(g_rPatBands,count);
-   for(int i=0;i<count;i++) g_rPatBands[i]=src[i];
-   // P-TH3-BAND-16: the bands now raster into the BACKGROUND buffer beside
-   // RDrawBands/RDrawLines, so the UNDER slot owns their version. Bumping the
-   // ZONE slot instead would leave the BG stale and the bands invisible.
-   g_rSceneVer++;
+   bool bandsWanted=false;
+   for(int i=0;i<count;i++)
+   {
+      g_rPatBands[i]=src[i];
+      if(src[i].visible) bandsWanted=true;
+   }
+   g_rDrawPatBands=bandsWanted;
+   // The pattern bands share the BACK zone buffer so candles stay visible, but
+   // their own draw flag keeps them independent of the MID ZONES master.
+   g_rZonesVer++;
 }
 void RSceneSetPatDots(RPatDot &src[],int count)
 {
@@ -738,14 +761,8 @@ void RDrawSegs()
 // whose start time is off the time scale draws nothing (its object would sit
 // entirely off-chart too); an end past the scale becomes the right edge,
 // which is what RAY_RIGHT buys on the object path.
-// P-TH3-BAND-16 (2026-11-24): painted into the BACKGROUND (line) buffer, NOT
-// the ZONE buffer. The ladder's bands share this family with the ABCD pattern's
-// fill, and both must stay visible independently of the MID ZONES master: the
-// zone layer (g_engZg) is masked by inpShowMidZones, which ships OFF (P-UI-119),
-// so a band living there is invisible exactly when the user has zones off - the
-// report «زون هاش نیومده». The BG layer is the ladder's own, always on with the
-// line family; it is still BACK=true behind the candles (RPlatLayerCreate owns
-// that for g_engObjBg), so the look is unchanged - only the mask owner differs.
+// The pattern band uses the BACK zone buffer: the fill belongs behind candles,
+// while its mask is the union of MID ZONES and the pattern family's own bands.
 void RDrawPatBands()
 {
    const int n=ArraySize(g_rPatBands), w=g_engW, h=g_engHB;
@@ -762,7 +779,7 @@ void RDrawPatBands()
       if(!g_rPatBands[i].rayRight &&
          !RPlatTimeToX(g_rPatBands[i].t1,x1)) x1=w-1;
       if(x1<0||x0>=w||x1<x0) continue;
-      RFillRect(g_engBg,w,h,x0,y0,x1,y1,g_rPatBands[i].argb);
+      RFillRect(g_engZg,w,h,x0,y0,x1,y1,g_rPatBands[i].argb);
    }
 }
 
@@ -819,8 +836,11 @@ bool RHasTimeTexts()
    return false;
 }
 
+void REngineDeferPaint(const bool deferred) { g_rPaintDeferred=deferred; }
+
 bool REnginePaint()
 {
+   if(g_rPaintDeferred) return false;
    if(!REngineEnsure()) return false;
    RMapUpdate();
    long pmn=0,pmx=0;
@@ -875,9 +895,9 @@ bool REnginePaint()
    else if(bucketDiffers) g_ppWhyAnchor++;
    if(bucketDiffers && !panRide && !(scrollingNow && nearEnough))
    { g_rUnderPresented=-1; g_rTextsPresented=-1; g_rZonesPresented=-1; }
-   // The time axis owns the FRONT slot (segments + time-anchored labels) and,
-   // since P-TH3-ZONE-07, the pattern bands on the ZONE slot; the ladder rungs
-   // and the pipeline zones do not move with a horizontal scroll.
+   // The time axis owns the FRONT slot (segments + time-anchored labels) and
+   // the pattern bands on the BACK zone slot; pipeline zones are full-width and
+   // price-only, so they do not move with a horizontal scroll.
    string tk=IntegerToString(RPlatTimeAxisStamp());
    const bool timeMoved=(tk!=g_rTimeStamp);
    if(timeMoved)
@@ -892,11 +912,8 @@ bool REnginePaint()
       // whole zone family on every scroll step for a picture that never moved.
       const bool frontMoves=(ArraySize(g_rSegs)>0 || ArraySize(g_rPatDots)>0 || RHasTimeTexts() || g_rExtTimeContent);
       if(frontMoves) g_rTextsPresented=-1;
-      // P-TH3-BAND-16: the pattern/ladder bands raster into the BACKGROUND slot
-      // now (RDrawPatBands writes g_engBg), so a pan with bands present dirties
-      // the UNDER slot, not the ZONE slot. Keeping the old target left the moved
-      // bands stale after a horizontal pan.
-      if(ArraySize(g_rPatBands)>0) g_rUnderPresented=-1;
+      // Pattern bands are time-anchored inside the BACK zone buffer.
+      if(ArraySize(g_rPatBands)>0) g_rZonesPresented=-1;
    }
    // The hover/drag highlight lives in the UNDER slot: moving it dirties that slot.
    const bool hlMoved=(g_rHover!=g_rLastHoverP || g_rDragIdx!=g_rLastDragP);
@@ -957,12 +974,11 @@ bool REnginePaint()
       RBufClear(g_engBg,g_engW*g_engHB,0);
       g_ppClearUs+=GetMicrosecondCount()-_u;
       _u=GetMicrosecondCount();
-      RDrawBands();
-      RDrawLines();
-      // P-TH3-BAND-16: the pattern/ladder fills live in the BG slot with the
-      // lines now (they must not be masked by the MID ZONES switch). Raster
-      // them here, in the slot whose version RSceneSetPatBands bumps.
-      RDrawPatBands();
+      if(g_rDrawUnderLines)
+      {
+         RDrawBands();
+         RDrawLines();
+      }
       g_ppLinesUs+=GetMicrosecondCount()-_u;
    }
    if(zonesDirty)
@@ -971,7 +987,8 @@ bool REnginePaint()
       RBufClear(g_engZg,g_engW*g_engHB,0);
       g_ppClearUs+=GetMicrosecondCount()-_u;
       _u=GetMicrosecondCount();
-      RDrawZones();
+      if(g_rDrawZones) RDrawZones();
+      if(g_rDrawPatBands) RDrawPatBands();
       g_ppZonesUs+=GetMicrosecondCount()-_u;
    }
    if(frontDirty)
@@ -1009,7 +1026,7 @@ bool REnginePaint()
       g_rPanDy=0;
    }
    g_rAnchorPmax=g_rMapPmax; g_rAnchorK=g_rMapK; g_rAnchorOk=true;
-   RPlatRedraw();
+   if(!g_rSuppressRedraw) RPlatRedraw();
    g_ppPresUs+=GetMicrosecondCount()-_ppP0;
    double t3=RPlatNowMs();
 
@@ -1024,6 +1041,21 @@ bool REnginePaint()
    g_rLastHoverP=g_rHover; g_rLastDragP=g_rDragIdx;
    RAdaptivePeriod();
    return true;
+}
+
+bool REnginePaintNoRequest()
+{
+   g_rSuppressRedraw=true;
+   const bool painted=REnginePaint();
+   g_rSuppressRedraw=false;
+   return painted;
+}
+
+void REngineLastPaintCost(int &serial,uint &rasterUs,uint &presentUs)
+{
+   serial=g_rPaints;
+   rasterUs=(uint)MathRound(g_rMsRaster*1000.0);
+   presentUs=(uint)MathRound(g_rMsPresent*1000.0);
 }
 
 #endif

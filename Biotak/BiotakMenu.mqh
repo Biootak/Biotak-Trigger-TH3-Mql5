@@ -362,7 +362,7 @@ int FeaturePanel(const int feat)
    // «این ابزار درست کار نمیکنه» on the Step (B) seat — a HOLD on it opened
    // nothing at all, and the seat's tooltip chip read "Step (B) - " with the
    // state fragment empty (CircTooltipStatus had no BASEMARK branch either).
-   if(feat == CIR_BASEMARK)      return 5;    // TH3 Tool card — BASE PIPS is row 8 there
+   if(feat == CIR_BASEMARK)      return 5;    // TH3 Tool card — BASE PIPS is row 9 there
    // P-SESS: CIR_SESSIONS (19) is above the card-number space (0..17), so the
    // identity fallback below cannot answer it — the Sessions card is 15.
    if(feat == CIR_SESSIONS)      return 15;   // Sessions Zones card (P-SESS)

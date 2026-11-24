@@ -73,7 +73,6 @@
 #define TH3_BXL_CAP        "TH3_BASE_Ladder_Cap"
 #define TH3_BXL_SIDE       9                    // rungs each side: 18 rungs, 10 Steps (P-TH3-BAND-06)
 #define TH3_BXL_LEVELS     (2 * TH3_BXL_SIDE)
-#define TH3_BXL_CAP_MS     2000                 // the P=/S= visit (P-TH3-BAND-08)
 #define TH3_BXL_PASS_MS    15                   // "a pass just ran" - the double-render guard
 #define TH3_BXL_HAND_MS    400                  // a hand is on the box (see TH3BaseLadderHandLive)
 #define TH3_BXL_SEED_MS    50                   // how long a handed-over anchor pair stays valid
@@ -88,10 +87,10 @@ static bool      s_blBand[2 * TH3_BXL_SIDE + 1];   // per k + SIDE: the band exi
 
 //--- the captions are functions of the HEIGHT alone ----------------------
 static bool      s_blTextsOk = false;
+static bool      s_blTextsClear = false;
 static double    s_blTxStep = 0.0, s_blTxBox = 0.0, s_blTxPip = 0.0;
 
-//--- the box's own `P=.. S=..` visit ------------------------------------
-static uint      s_blCapUntil = 0;              // 0 = nothing to expire
+//--- the box's own `P=.. S=..` caption --------------------------------
 static string    s_blCapTxt = "";
 
 //--- the anchors a caller already read (one shot, never older than 50 ms)
@@ -188,11 +187,12 @@ double TH3BaseLadderLevelValue(const int k)
 // even when the geometry did not move.
 string TH3BaseLadderInkKey()
 {
-   return StringFormat("%d|%d|%d|%d|%d|%d|%d|%d",
+   return StringFormat("%d|%d|%d|%d|%d|%d|%d|%d|%d",
                        (int)inpTH3Color, (int)inpTH3ZoneColor,
                        inpTH3ZoneTransparency, (int)inpTH3ZoneStyle,
                        inpTH3ZoneBorderStyle, inpTH3ZoneBorderWidth,
-                       (int)inpTH3LabelPosition, (int)inpABCDExtendCD);
+                       (int)TH3LabelsVisible(), (int)g_showTH3BaseLabel,
+                       (int)inpABCDExtendCD);
 }
 
 //+------------------------------------------------------------------+
@@ -256,7 +256,7 @@ void TH3BaseLadderSweep()
    s_blTL = 0; s_blTR = 0;
    s_blInk      = "";
    s_blTextsOk  = false;
-   s_blCapUntil = 0;
+   s_blTextsClear = false;
    s_blCapTxt   = "";
    s_blSeedOk   = false;
    s_blPassMs   = 0;
@@ -334,20 +334,6 @@ bool TH3BaseLadderJustRendered()
    const uint now = GetTickCount();
    if(now < s_blPassMs) return true;                  // wrap-safe
    return ((now - s_blPassMs) <= TH3_BXL_PASS_MS);
-}
-
-//+------------------------------------------------------------------+
-//| The caption's visit, on the clock both entries already run.       |
-//| One compare while it is armed or nothing is up; one delete + one  |
-//| frame when the two seconds are gone.                              |
-//+------------------------------------------------------------------+
-void TH3BaseLadderCaptionSweep()
-{
-   if(s_blCapUntil == 0) return;
-   if(TickDeadlinePending(s_blCapUntil)) return;
-   s_blCapUntil = 0;
-   if(ObjectDelete(0, TH3_BXL_CAP))
-      ThrottledChartRedraw();
 }
 
 //+------------------------------------------------------------------+
@@ -463,6 +449,8 @@ void TH3BaseLadderRender()
    if(RBridgeActive())
    {
       if(!s_blCanvas) { TH3BaseLadderObjectsMask(false); s_blCanvas = true; }
+      const bool gestureFrame = (TH3LadderGestureLive() || TH3BaseLadderHandLive());
+      if(gestureFrame) REngineDeferPaint(true);
       RBridgePatternBegin(TH3_BXL_CANVAS_BASE);   // clear seen for this pass
       const bool bandEdge = (inpTH3ZoneStyle != TH3_ZONE_BOX_FILLED);
       for(int k = -TH3_BXL_SIDE; k <= TH3_BXL_SIDE; k++)
@@ -491,27 +479,28 @@ void TH3BaseLadderRender()
          RBridgePatternSeg(rnm, (long)tL, lvl, (long)tR, lvl,
                            rungInk, rStyle, 1, inpABCDExtendCD, true);
          // The caption rides the rung on the canvas text layer.
-         if(inpTH3LabelPosition != TH3_LABEL_HIDDEN)
+         if(TH3LabelsVisible())
          {
             const string txt = StringFormat("Step%s%d (%.1f) ========%.1f",
                                  (k > 0 ? "+" : "-"), (k < 0 ? -k : k),
                                  MathAbs((double)k) * step / pip, box / pip);
-            RBridgePatternText(rnm + "_T", (long)tR, lvl, txt, rungInk, 8,
-                               ANCHOR_RIGHT_LOWER, 0, "Arial", true);
+            RBridgePatternText(rnm + "_T", 0, lvl, txt, rungInk, 8,
+                               (int)(TA_RIGHT|TA_BOTTOM), 0, "Arial", true);
          }
       }
-      // The box's own P=/S= caption, same two-second visit as the object path.
-      if(inpTH3LabelPosition != TH3_LABEL_HIDDEN)
+      // The box's P=/S= caption stays above its own right edge.
+      if(g_showTH3BaseLabel)
          RBridgePatternText(TH3_BXL_CAP, (long)tBR, top,
                             StringFormat("P=%.1fp  S=%.1fp", box / pip, step / pip),
-                            lineInk, 8, ANCHOR_RIGHT_LOWER, 0, "Arial", true);
-      RBridgePatternCommit(TH3_BXL_CANVAS_BASE);   // one diff-commit, one paint
+                            lineInk, 8, (int)(TA_LEFT|TA_BOTTOM), 0, "Arial", true);
+      RBridgePatternCommit(TH3_BXL_CANVAS_BASE);   // one diff-commit of the latest scene
+      if(gestureFrame) REngineDeferPaint(false);
       // The memo this pass earned, then the gesture's frame.
       s_blT1 = t1; s_blT2 = t2; s_blP1 = p1; s_blP2 = p2;
       s_blTL = tL; s_blTR = tR;
       s_blInk = ink; s_blLive = true; s_blPassMs = GetTickCount();
-      if(TH3LadderGestureLive() || TH3BaseLadderHandLive()) DragFrameRedrawBudgeted();
-      else                                                  ThrottledChartRedraw();
+      if(gestureFrame) DragFrameRedrawBudgeted();
+      else               ThrottledChartRedraw();
       return;
    }
    else if(s_blCanvas) { TH3BaseLadderObjectsMask(true); s_blCanvas = false; }
@@ -657,13 +646,15 @@ void TH3BaseLadderRender()
 
       // The captions are a function of the HEIGHT (and the pip) alone, so a
       // move never rebuilds one and a resize pays eighteen writes once.
-      if(inpTH3LabelPosition == TH3_LABEL_HIDDEN)
+      if(!TH3LabelsVisible())
       {
-         if(s_blTextsOk)
+         if(s_blTextsOk || born || !s_blTextsClear)
          {
             for(int i = 0; i < TH3_BXL_LEVELS; i++)
-               ObjectSetString(0, TH3_BXL_RUNG, OBJPROP_LEVELTEXT, i, "");
+               if(ObjectGetString(0, TH3_BXL_RUNG, OBJPROP_LEVELTEXT, i) != "")
+                  ObjectSetString(0, TH3_BXL_RUNG, OBJPROP_LEVELTEXT, i, "");
             s_blTextsOk = false;
+            s_blTextsClear = true;
          }
       }
       else if(!s_blTextsOk || born || step != s_blTxStep || box != s_blTxBox || pip != s_blTxPip)
@@ -678,17 +669,15 @@ void TH3BaseLadderRender()
          }
          s_blTxStep = step; s_blTxBox = box; s_blTxPip = pip;
          s_blTextsOk = true;
+         s_blTextsClear = false;
       }
    }
 
+   // THE BOX'S OWN CAPTION — `P=.. S=..` above the box's right edge.
    //=================================================================
-   // THE BOX'S OWN CAPTION - `P=.. S=..` at the RIGHT of the box, above
-   // the top line, for two seconds (P-TH3-BAND-08/08b).
-   //=================================================================
-   if(inpTH3LabelPosition == TH3_LABEL_HIDDEN)
+   if(!g_showTH3BaseLabel)
    {
       if(ObjectFind(0, TH3_BXL_CAP) >= 0) ObjectDelete(0, TH3_BXL_CAP);
-      s_blCapUntil = 0;
       s_blCapTxt   = "";
    }
    else
@@ -704,7 +693,7 @@ void TH3BaseLadderRender()
             ObjectSetInteger(0, TH3_BXL_CAP, OBJPROP_COLOR,      lineInk);
             ObjectSetInteger(0, TH3_BXL_CAP, OBJPROP_FONTSIZE,   8);
             ObjectSetInteger(0, TH3_BXL_CAP, OBJPROP_SELECTABLE, false);
-            ObjectSetInteger(0, TH3_BXL_CAP, OBJPROP_ANCHOR,     ANCHOR_RIGHT_LOWER);
+            ObjectSetInteger(0, TH3_BXL_CAP, OBJPROP_ANCHOR,     ANCHOR_LEFT_LOWER);
          }
       }
       else if(reInk)
@@ -712,14 +701,13 @@ void TH3BaseLadderRender()
 
       if(labHere)
       {
+         if((int)ObjectGetInteger(0, TH3_BXL_CAP, OBJPROP_ANCHOR) != (int)ANCHOR_LEFT_LOWER)
+            ObjectSetInteger(0, TH3_BXL_CAP, OBJPROP_ANCHOR, ANCHOR_LEFT_LOWER);
          const string capTxt = StringFormat("P=%.1fp  S=%.1fp", box / pip, step / pip);
          if(labBorn || capTxt != s_blCapTxt)
             ObjectSetString(0, TH3_BXL_CAP, OBJPROP_TEXT, capTxt);
          s_blCapTxt   = capTxt;
-         s_blCapUntil = GetTickCount() + TH3_BXL_CAP_MS;
       }
-      else
-         s_blCapUntil = 0;
    }
 
    //=================================================================

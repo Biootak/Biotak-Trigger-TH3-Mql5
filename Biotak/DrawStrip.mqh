@@ -9077,12 +9077,19 @@ bool DrawFamilyDelete(const string obj)
       DrawStripDiagEmit("[drawstrip] BINDEL obj=\"" + obj + "\" via=knot id=" + bkId);
       return true;
    }
-   if(DrawIsIndicatorObject(obj))
+   if(obj == TH3_BASE_EDITOR)
    {
-      //--- P-DRAW-147: A REFUSAL IS A FACT THE LOG MUST OWN. This line is what the
-      //--- 21:32:35 report could not answer — the bin ran and said nothing.
-      DrawStripDiagEmit("[drawstrip] BINDEL refused obj=\"" + obj + "\" why=indicator");
-      return false;   // indicator owns its own family/redraw
+      if(ObjectFind(0, obj) >= 0) ObjectDelete(0, obj);
+      TH3BaseEditorOnDelete();
+      DrawStripDiagEmit("[drawstrip] BINDEL obj=\"" + obj + "\" via=th3-base");
+      return true;
+   }
+   if(DrawIsHRay(obj)) { HRayDelete(obj, "strip bin"); return true; }
+   if(DrawIsPathSeg(obj))
+   {
+      string pathId = "";
+      if(PathIdOfName(obj, pathId)) PathDelete(pathId, "strip bin");
+      return true;
    }
    //--- P-DRAW-149 (2026-10-23) — THE LEG RULER IS TH3TOOL'S FAMILY, AND THE BIN
    //--- MUST ASK ITS OWNER. `LM_…_Line` is one object of five (`_H1`, `_H2`, `_Mid`,
@@ -9110,9 +9117,21 @@ bool DrawFamilyDelete(const string obj)
    string th3Base = TH3FamilyBaseOf(obj);
    if(th3Base != "" && TH3PatternStoreFind(th3Base) >= 0)
    {
+      if(TH3IsInfoLabelName(obj) && TH3FamilyAnchorsAlive(th3Base))
+      {
+         if(ObjectFind(0, obj) >= 0) ObjectDelete(0, obj);
+         TH3InfoOnMemberDelete(obj, th3Base);
+         DrawStripDiagEmit("[drawstrip] BINDEL obj=\"" + obj + "\" via=th3-info base=" + th3Base);
+         return true;
+      }
       TH3FamilyDeleteAll(th3Base);
       DrawStripDiagEmit("[drawstrip] BINDEL obj=\"" + obj + "\" via=th3 base=" + th3Base);
       return true;
+   }
+   if(DrawIsIndicatorObject(obj))
+   {
+      DrawStripDiagEmit("[drawstrip] BINDEL refused obj=\"" + obj + "\" why=indicator");
+      return false;
    }
    bool had = (ObjectFind(0, obj) >= 0);
    DrawStripDiagEmit("[drawstrip] BINDEL obj=\"" + obj + "\" via=family had=" + IntegerToString(had ? 1 : 0));
@@ -9148,22 +9167,10 @@ void DrawStripFireDelete()
    if(n > 0)
    {
       for(int j = 0; j < n; j++)
-      {
-         if(DrawIsHRay(DrawSelAt(j))) { HRayDelete(DrawSelAt(j), "strip bin"); continue; }   // P-HR-04: dot goes with the line
-         // P-UI-136: a segment in the bin takes its WHOLE path with it — one drawing,
-         // one sweep. `continue` because the generic branch would delete the segment
-         // alone and leave the rest of the polyline on the chart.
-         if(DrawIsPathSeg(DrawSelAt(j))) { string tmpId = ""; if(PathIdOfName(DrawSelAt(j), tmpId)) PathDelete(tmpId, "strip bin"); continue; }
          DrawFamilyDelete(DrawSelAt(j));
-      }
    }
    else if(s_dsObj != "")
-   {
-      if(DrawIsHRay(s_dsObj)) HRayDelete(s_dsObj, "strip bin");   // P-HR-04
-      // P-UI-136: and the single held object is a segment — the whole path goes.
-      else if(DrawIsPathSeg(s_dsObj)) { string tmpId = ""; if(PathIdOfName(s_dsObj, tmpId)) PathDelete(tmpId, "strip bin"); }
-      else DrawFamilyDelete(s_dsObj);
-   }
+      DrawFamilyDelete(s_dsObj);
    DrawStripClose();
    ChartRedraw();
 }

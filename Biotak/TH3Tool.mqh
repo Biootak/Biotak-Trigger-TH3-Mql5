@@ -4846,10 +4846,10 @@ void TH3BaseEditorOnDelete()
         DragFrameSettle();   // P-PERF-197b: the deferred frame is owed NOW
     }
     if(ObjectFind(0, TH3_BASE_EDITOR) >= 0) return;
+    TH3BaseLadderSweep();   // P-TH3-BAND-04: one family, one sweep
     if(g_th3BaseRangePips <= 0) return;
     g_th3BaseRangePips = 0.0;
     RuntimeSettingsSaveOverridesThrottled();
-    TH3BaseLadderSweep();   // P-TH3-BAND-04: one family, one sweep
     UpdateAllTH3Objects();
     Print("TH3: base editor deleted - BASE PIPS back to OFF (pattern TF ATR).");
 }
@@ -4886,9 +4886,12 @@ static int  s_bdS_Skip = 0;   // held moves where the box had not moved enough
 static uint s_bdS_Geo  = 0;   // us in TH3BaseLadderGeometryMoved, summed
 static uint s_bdS_Ren  = 0;   // us in TH3BaseLadderRender, summed
 static uint s_bdS_RenMx= 0;
+static uint s_bdS_Raster = 0, s_bdS_Present = 0;
+static int  s_bdS_Canvas = 0;
 static uint s_bdS_Win  = 0;   // window open
 
-void TH3BandDragStepWitness(bool moved, uint usGeo, uint usRender)
+void TH3BandDragStepWitness(bool moved, uint usGeo, uint usRender,
+                           uint usRaster, uint usPresent, bool canvasPainted)
 {
     // P-TH3-BAND-11 (2026-11-23): the per-layer counters this line used to
     // report (`in[band=.. rung=.. cap=..]`) were the OLD module's own globals and
@@ -4903,6 +4906,9 @@ void TH3BandDragStepWitness(bool moved, uint usGeo, uint usRender)
         s_bdS_N++;
         s_bdS_Geo += usGeo;
         s_bdS_Ren += usRender;
+        s_bdS_Raster += usRaster;
+        s_bdS_Present += usPresent;
+        if(canvasPainted) s_bdS_Canvas++;
         if(usRender > s_bdS_RenMx) s_bdS_RenMx = usRender;
     } else s_bdS_Skip++;
     uint elapsed = now - s_bdS_Win;
@@ -4915,15 +4921,18 @@ void TH3BandDragStepWitness(bool moved, uint usGeo, uint usRender)
     // only place `paints=` (frames actually delivered during the gesture) is
     // visible. `paint=` in [mvus-avg] is the terminal's own cost of one of them.
     if(g_usProbeOn)
-    Print(StringFormat("[BDR] win=%dms steps=%d skip=%d paints=%d budget=%dms geo_avg=%dus rend_avg=%dus rend_max=%dus rend_tot=%dms | obj=%d",
-                          (int)elapsed, s_bdS_N, s_bdS_Skip, (int)DragFramePaintCount(),
+    Print(StringFormat("[BDR] win=%dms steps=%d skip=%d paints=%d canvas=%d budget=%dms geo_avg=%dus rend_avg=%dus rend_max=%dus rend_tot=%dms raster_avg=%dus present_avg=%dus | obj=%d",
+                          (int)elapsed, s_bdS_N, s_bdS_Skip, (int)DragFramePaintCount(), s_bdS_Canvas,
                           (int)DragFrameBudgetMs(),
                           s_bdS_N > 0 ? (int)(s_bdS_Geo / s_bdS_N) : 0,
                           s_bdS_N > 0 ? (int)(s_bdS_Ren / s_bdS_N) : 0,
                           (int)s_bdS_RenMx, (int)(s_bdS_Ren / 1000),
+                          s_bdS_Canvas > 0 ? (int)(s_bdS_Raster / s_bdS_Canvas) : 0,
+                          s_bdS_Canvas > 0 ? (int)(s_bdS_Present / s_bdS_Canvas) : 0,
                           (int)ObjectsTotalReal(0, -1, -1)));
     DragFramePaintReset();
     s_bdS_N = 0; s_bdS_Skip = 0; s_bdS_Geo = 0; s_bdS_Ren = 0; s_bdS_RenMx = 0;
+    s_bdS_Raster = 0; s_bdS_Present = 0; s_bdS_Canvas = 0;
     s_bdS_Win = now;
 }
 
@@ -5087,28 +5096,25 @@ void TH3LiveDragHeartbeat()
 void TH3FamilyDeleteAll(const string base)
 {
    if(base == "") return;
-   // 1) the MODEL - the family is gone from the store, so no heal net
-   //    and no restore can bring it back.
    TH3PatternStoreRemove(base);
-   // 2) the CAPTION + the plate (P-TH3-INFO-01: the caption leaves
-   //    through its family owner).
    TH3InfoFamilyDelete(base);
-   // 3) the CANVAS ROWS - the render engine's twin of the objects.
 #ifdef BIOTAK_RENDER_ENGINE
    RBridgePatternDropBase(base);
 #endif
-   // 4) the OBJECTS - every member wearing the base, whatever the
-   //    deleted member was, plus the MP overlay (its own prefix).
-   string delMP = "TH3_MP_" + base + "_";
+   if(s_th3LivePoint != "" && TH3FamilyBaseOf(s_th3LivePoint) == base)
+      TH3LiveDragUnlatch();
+   int lmi = LegMeasureIndex(base);
+   if(lmi >= 0) { LegMeasureForget(lmi); LegMeasureSelShadowForget(base); }
+   CalcAnchorForget(base);
+   string delBase = "TH3_BASE_" + base + "_";
+   string delMP   = "TH3_MP_" + base + "_";
    for(int k = ObjectsTotal(0, -1, -1) - 1; k >= 0; k--)
    {
       string onm = ObjectName(0, k, -1, -1);
       if(onm == base || StringFind(onm, base + "_") == 0
-         || StringFind(onm, delMP) == 0)
+         || StringFind(onm, delBase) == 0 || StringFind(onm, delMP) == 0)
          ObjectDelete(0, onm);
    }
-   // 5) the ACTIVE pointer - the ladder follows the caption, so a
-   //    family that is gone must not keep the ring lit.
    if(g_activeABCDPattern == base) SetActiveABCDPattern("");
 }
 
@@ -5326,12 +5332,24 @@ void OnABCDMouseEvent(int id, long lparam, double dparam, string sparam) {
             uint _gt1 = (uint)GetMicrosecondCount();
             if(_gMoved)
             {
+                int _paintBefore=0,_paintAfter=0;
+                uint _rasterUs=0,_presentUs=0;
+                bool _canvasPainted=false;
+#ifdef BIOTAK_RENDER_ENGINE
+                REngineLastPaintCost(_paintBefore,_rasterUs,_presentUs);
+#endif
                 uint _rt0 = (uint)GetMicrosecondCount();
                 TH3BaseLadderRender();
                 uint _rt1 = (uint)GetMicrosecondCount();
-                TH3BandDragStepWitness(true, (uint)(_gt1-_gt0), (uint)(_rt1-_rt0));
+#ifdef BIOTAK_RENDER_ENGINE
+                REngineLastPaintCost(_paintAfter,_rasterUs,_presentUs);
+                _canvasPainted=(_paintAfter!=_paintBefore);
+                if(!_canvasPainted) { _rasterUs=0; _presentUs=0; }
+#endif
+                TH3BandDragStepWitness(true, (uint)(_gt1-_gt0), (uint)(_rt1-_rt0),
+                                       _rasterUs,_presentUs,_canvasPainted);
             }
-            else TH3BandDragStepWitness(false, (uint)(_gt1-_gt0), 0);
+            else TH3BandDragStepWitness(false, (uint)(_gt1-_gt0), 0, 0, 0, false);
         }
         if(rightButtonDown && TH3SessionActive()) {
             TH3SessionCancel();
