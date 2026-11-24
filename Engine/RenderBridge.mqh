@@ -147,12 +147,29 @@ bool RBridgePinned(const string nm)
 }
 
 //==================== lifecycle =====================================
-// P-PERF-203 (2026-11-23): the A/B switch. true = the MT5 chart paints native
-// objects exactly like MT4 (the shipped answer to «از همون تقلید کن»); false =
-// the canvas engine arms as before. The compile-time BIOTAK_RENDER_ENGINE flag
-// stays defined either way - the flag-OFF preprocessor path does not compile
-// in the Full tree, so the switch lives here, at runtime.
-const bool RBridgeDisarmed = true;
+// P-TH3-BAND-14 (2026-11-23): ARMED AGAIN, ON THE USER'S ORDER AND ON A NUMBER.
+//
+// P-PERF-203 disarmed this at 05:28 today because the canvas measured SLOWER than
+// native objects. That measurement is real but it was taken BLIND: the only probe
+// then was [PANP], which reported `rast=0` (the canvas rastered nothing during the
+// gesture) while four property reads cost 6-21 ms. A canvas that rasters nothing
+// and still costs 21 ms is not an expensive canvas, it is a canvas whose work is
+// queued behind something else - and nothing in that build could say what.
+//
+// Two things have changed since, and both are in this build:
+//   * [mvus-avg] now carries `paint=<avg>/<max> pn=<n>` - the terminal's own
+//     ChartRedraw, timed in CompatFrameEnd (P-TH3-BAND-12). The cost that was
+//     invisible when the engine was disarmed is now a number per second.
+//   * the drag's only writer is no longer capped at 4 Hz (P-TH3-BAND-13).
+//
+// So this is the A/B the user asked for, and it is now decidable: arm the canvas,
+// drag the box, and read `paint=` against the same chart with the switch off. If
+// the canvas is still slower the number will say so and this line goes back to
+// true; if the 05:28 reading was an artifact of the 4 Hz gate starving the frame
+// queue, the canvas wins and the 404 native objects leave the chart.
+//
+// The user's order, verbatim: «ببرش روی کانواس خودمون دیگه که سریع بشه».
+const bool RBridgeDisarmed = false;
 void RBridgeInit()
 {
    // one-shot sweep of a previous instance's layers (a crash or a failed

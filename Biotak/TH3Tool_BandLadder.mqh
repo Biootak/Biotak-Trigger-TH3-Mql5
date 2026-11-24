@@ -107,6 +107,40 @@ static uint      s_blPassMs = 0;
 // TH3Tool.mqh defines this below the include; the frame owner asks it.
 bool TH3LadderGestureLive();
 
+//=====================================================================
+// P-TH3-BAND-15 (2026-11-24) — THE WHOLE LADDER IS PAINTED ON OUR CANVAS.
+//
+// The user's order: «ببر همه رو روی موتور کانواس خودمون صفر تا صد».
+// The engine is armed again (RBridgeDisarmed=false), and LevelPipeline already
+// sends its 289 zones there. The ladder was the last family still making chart
+// objects (10 rectangles + one 18-level FIBO + a caption). It now stages all of
+// them onto the engine's bitmap layers instead: the bands through
+// RBridgePatternBand/Seg (the P-PERF-208 shape, proven on this chart), and the
+// rungs through RBridgePatternSeg as horizontal full-width segments.
+//
+// The bridge is included AFTER this module, so its entry points are declared
+// here - the same forward-declaration pattern the old canvas ladder used.
+//=====================================================================
+#ifdef BIOTAK_RENDER_ENGINE
+#define TH3_BXL_CANVAS_BASE "TH3_BASE_Ladder"
+bool RBridgeActive();
+void RBridgePatternBegin(const string base);
+void RBridgePatternBand(const string name,const long t0,const long t1,
+                        const double p0,const double p1,const color clr,
+                        const bool rayRight,const bool visible);
+void RBridgePatternSeg(const string name,const long t1,const double p1,
+                       const long t2,const double p2,const color clr,
+                       const int style,const int width,const bool rayRight,
+                       const bool visible);
+void RBridgePatternText(const string name,const long t,const double price,
+                        const string text,const color clr,const int fontSize,
+                        const int anchor,const uint fontFlags,
+                        const string fontName,const bool visible=true);
+void RBridgePatternCommit(const string base);
+void RBridgePatternDropBase(const string base);
+static bool s_blCanvas = false;   // the canvas owns this family's picture right now
+#endif
+
 //+------------------------------------------------------------------+
 //| The palette law (P-TH3-BAND-05): the old TH3 Tools' Step hues.    |
 //| Degrade to the colour rows, never to nothing.                     |
@@ -165,9 +199,57 @@ string TH3BaseLadderInkKey()
 //| The sweep: one family, one call. At OFF, at the band's delete,    |
 //| and by the render when the box itself is gone.                    |
 //+------------------------------------------------------------------+
+#ifdef BIOTAK_RENDER_ENGINE
+// The object family an older build left on the chart is MASKED, never deleted
+// (the product's show/hide law). Now that the whole ladder lives on the canvas,
+// every name under the ladder prefix is masked on takeover and restored on the
+// hand-back. Rare events - one walk when the painter changes, never per frame.
+void TH3BaseLadderObjectsMask(const bool visible)
+{
+   const long tf = (long)(visible ? OBJ_ALL_PERIODS : OBJ_NO_PERIODS);
+   for(int i = ObjectsTotal(0, -1, -1) - 1; i >= 0; i--)
+   {
+      const string nm = ObjectName(0, i, -1, -1);
+      if(StringFind(nm, TH3_BXL_PREFIX) == 0)
+         ObjectSetInteger(0, nm, OBJPROP_TIMEFRAMES, tf);
+   }
+}
+
+// One band painted the way CreateZone would have painted it: the same
+// GetZoneRenderColor blend and BioZoneEdgeTones bevel, so the canvas cannot
+// show a different tint than the object path it replaces.
+void TH3BaseLadderCanvasBand(const string nm, const color ink,
+                             const double zTop, const double zBot,
+                             const datetime tL, const datetime tR,
+                             const bool fillWanted, const bool edgeWanted)
+{
+   const color bandC = GetZoneRenderColor(ink, inpTH3ZoneTransparency);
+   int bStyle = (int)inpTH3ZoneBorderStyle;
+   if(bStyle < (int)STYLE_SOLID || bStyle > (int)STYLE_DASHDOTDOT) bStyle = (int)STYLE_SOLID;
+   int bWidth = (int)inpTH3ZoneBorderWidth;
+   if(bWidth < 1 || bWidth > 5) bWidth = 1;
+   if(fillWanted)
+      RBridgePatternBand(nm, (long)tL, (long)tR, zTop, zBot, bandC, true, true);
+   if(edgeWanted)
+   {
+      const color under = fillWanted ? bandC : GetCachedChartBgColor();
+      color lt = bandC, sd = bandC, lit = bandC, shd = bandC;
+      BioZoneEdgeTones(bandC, under, lt, sd); lit = lt;
+      BioZoneEdgeTones(bandC, under, lt, sd); shd = sd;
+      RBridgePatternSeg(nm + "_B_Top",    (long)tL, zTop, (long)tR, zTop, lit, bStyle, bWidth, true,  true);
+      RBridgePatternSeg(nm + "_B_Bottom", (long)tL, zBot, (long)tR, zBot, shd, bStyle, bWidth, true,  true);
+      RBridgePatternSeg(nm + "_B_Left",   (long)tL, zBot, (long)tL, zTop, lit, bStyle, bWidth, false, true);
+   }
+}
+#endif
+
 void TH3BaseLadderSweep()
 {
    ObjectsDeleteAll(0, TH3_BXL_PREFIX);
+#ifdef BIOTAK_RENDER_ENGINE
+   RBridgePatternDropBase(TH3_BXL_CANVAS_BASE);   // the canvas twin of this sweep
+   s_blCanvas = false;
+#endif
    for(int i = 0; i <= 2 * TH3_BXL_SIDE; i++) s_blBand[i] = false;
    s_blLive     = false;
    s_blT1 = 0; s_blT2 = 0; s_blP1 = 0.0; s_blP2 = 0.0;
@@ -369,6 +451,71 @@ void TH3BaseLadderRender()
    if(bStyle < (int)STYLE_SOLID || bStyle > (int)STYLE_DASHDOTDOT) bStyle = (int)STYLE_SOLID;
    int bWidth = inpTH3ZoneBorderWidth;
    if(bWidth < 1 || bWidth > 5) bWidth = 1;
+
+#ifdef BIOTAK_RENDER_ENGINE
+   //=================================================================
+   // P-TH3-BAND-15: THE CANVAS PATH. The whole ladder - bands, their edge
+   // segments, the eighteen rungs and the caption - is staged onto our bitmap
+   // layers. NOT ONE chart object is created on this path: the terminal has no
+   // family to re-project on a drag, which is the entire point of the move.
+   // The object path below stays byte-for-byte as the A/B fallback.
+   //=================================================================
+   if(RBridgeActive())
+   {
+      if(!s_blCanvas) { TH3BaseLadderObjectsMask(false); s_blCanvas = true; }
+      RBridgePatternBegin(TH3_BXL_CANVAS_BASE);   // clear seen for this pass
+      const bool bandEdge = (inpTH3ZoneStyle != TH3_ZONE_BOX_FILLED);
+      for(int k = -TH3_BXL_SIDE; k <= TH3_BXL_SIDE; k++)
+      {
+         if(k == 0) continue;
+         const bool isStep = TH3BaseLadderIsStep(k);
+         const bool wanted = (!pal || isStep);
+         const double lvl  = centre + (double)k * step;
+         const double zTop = NormalizeDouble(lvl + 0.5 * box, digits);
+         const double zBot = NormalizeDouble(lvl - 0.5 * box, digits);
+         if(lvl <= 0.0 || zBot <= 0.0) continue;
+         const color rungInk = pal ? TH3InkForChart(isStep ? TH3BaseLadderStepHue(k) : clrGray)
+                                   : lineInk;
+         const int   rStyle  = (pal && !isStep) ? (int)STYLE_DOT : (int)STYLE_SOLID;
+         if(wanted && (bandFill || bandEdge))
+         {
+            const string bnm = TH3_BXL_PREFIX + "Z_" + (k < 0 ? "D" : "U") +
+                               IntegerToString(k < 0 ? -k : k);
+            TH3BaseLadderCanvasBand(bnm, pal ? rungInk : rowInk,
+                                    zTop, zBot, tL, tR, bandFill, bandEdge);
+         }
+         // The rung: a full-width horizontal segment. One canvas rec instead
+         // of one FIBO object, with the same ink and style it would have worn.
+         const string rnm = TH3_BXL_PREFIX + "L_" + (k < 0 ? "D" : "U") +
+                            IntegerToString(k < 0 ? -k : k);
+         RBridgePatternSeg(rnm, (long)tL, lvl, (long)tR, lvl,
+                           rungInk, rStyle, 1, inpABCDExtendCD, true);
+         // The caption rides the rung on the canvas text layer.
+         if(inpTH3LabelPosition != TH3_LABEL_HIDDEN)
+         {
+            const string txt = StringFormat("Step%s%d (%.1f) ========%.1f",
+                                 (k > 0 ? "+" : "-"), (k < 0 ? -k : k),
+                                 MathAbs((double)k) * step / pip, box / pip);
+            RBridgePatternText(rnm + "_T", (long)tR, lvl, txt, rungInk, 8,
+                               ANCHOR_RIGHT_LOWER, 0, "Arial", true);
+         }
+      }
+      // The box's own P=/S= caption, same two-second visit as the object path.
+      if(inpTH3LabelPosition != TH3_LABEL_HIDDEN)
+         RBridgePatternText(TH3_BXL_CAP, (long)tBR, top,
+                            StringFormat("P=%.1fp  S=%.1fp", box / pip, step / pip),
+                            lineInk, 8, ANCHOR_RIGHT_LOWER, 0, "Arial", true);
+      RBridgePatternCommit(TH3_BXL_CANVAS_BASE);   // one diff-commit, one paint
+      // The memo this pass earned, then the gesture's frame.
+      s_blT1 = t1; s_blT2 = t2; s_blP1 = p1; s_blP2 = p2;
+      s_blTL = tL; s_blTR = tR;
+      s_blInk = ink; s_blLive = true; s_blPassMs = GetTickCount();
+      if(TH3LadderGestureLive() || TH3BaseLadderHandLive()) DragFrameRedrawBudgeted();
+      else                                                  ThrottledChartRedraw();
+      return;
+   }
+   else if(s_blCanvas) { TH3BaseLadderObjectsMask(true); s_blCanvas = false; }
+#endif
 
    //=================================================================
    // THE BANDS - one filled rectangle per Step.
