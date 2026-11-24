@@ -892,7 +892,11 @@ bool REnginePaint()
       // whole zone family on every scroll step for a picture that never moved.
       const bool frontMoves=(ArraySize(g_rSegs)>0 || ArraySize(g_rPatDots)>0 || RHasTimeTexts() || g_rExtTimeContent);
       if(frontMoves) g_rTextsPresented=-1;
-      if(ArraySize(g_rPatBands)>0) g_rZonesPresented=-1;
+      // P-TH3-BAND-16: the pattern/ladder bands raster into the BACKGROUND slot
+      // now (RDrawPatBands writes g_engBg), so a pan with bands present dirties
+      // the UNDER slot, not the ZONE slot. Keeping the old target left the moved
+      // bands stale after a horizontal pan.
+      if(ArraySize(g_rPatBands)>0) g_rUnderPresented=-1;
    }
    // The hover/drag highlight lives in the UNDER slot: moving it dirties that slot.
    const bool hlMoved=(g_rHover!=g_rLastHoverP || g_rDragIdx!=g_rLastDragP);
@@ -955,6 +959,10 @@ bool REnginePaint()
       _u=GetMicrosecondCount();
       RDrawBands();
       RDrawLines();
+      // P-TH3-BAND-16: the pattern/ladder fills live in the BG slot with the
+      // lines now (they must not be masked by the MID ZONES switch). Raster
+      // them here, in the slot whose version RSceneSetPatBands bumps.
+      RDrawPatBands();
       g_ppLinesUs+=GetMicrosecondCount()-_u;
    }
    if(zonesDirty)
@@ -963,7 +971,6 @@ bool REnginePaint()
       RBufClear(g_engZg,g_engW*g_engHB,0);
       g_ppClearUs+=GetMicrosecondCount()-_u;
       _u=GetMicrosecondCount();
-      RDrawPatBands();   // P-TH3-ZONE-07: the pattern fills, behind the candles
       RDrawZones();
       g_ppZonesUs+=GetMicrosecondCount()-_u;
    }
