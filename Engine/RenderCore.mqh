@@ -133,7 +133,10 @@ void RSceneSetPatBands(RPatBand &src[],int count)
 {
    ArrayResize(g_rPatBands,count);
    for(int i=0;i<count;i++) g_rPatBands[i]=src[i];
-   g_rZonesVer++;   // P-TH3-ZONE-07: the ZONE slot version owns the band family now
+   // P-TH3-BAND-16: the bands now raster into the BACKGROUND buffer beside
+   // RDrawBands/RDrawLines, so the UNDER slot owns their version. Bumping the
+   // ZONE slot instead would leave the BG stale and the bands invisible.
+   g_rSceneVer++;
 }
 void RSceneSetPatDots(RPatDot &src[],int count)
 {
@@ -735,8 +738,14 @@ void RDrawSegs()
 // whose start time is off the time scale draws nothing (its object would sit
 // entirely off-chart too); an end past the scale becomes the right edge,
 // which is what RAY_RIGHT buys on the object path.
-// P-TH3-ZONE-07: painted into the ZONE buffer - behind the candles, exactly
-// like the pipeline zones beside it.
+// P-TH3-BAND-16 (2026-11-24): painted into the BACKGROUND (line) buffer, NOT
+// the ZONE buffer. The ladder's bands share this family with the ABCD pattern's
+// fill, and both must stay visible independently of the MID ZONES master: the
+// zone layer (g_engZg) is masked by inpShowMidZones, which ships OFF (P-UI-119),
+// so a band living there is invisible exactly when the user has zones off - the
+// report «زون هاش نیومده». The BG layer is the ladder's own, always on with the
+// line family; it is still BACK=true behind the candles (RPlatLayerCreate owns
+// that for g_engObjBg), so the look is unchanged - only the mask owner differs.
 void RDrawPatBands()
 {
    const int n=ArraySize(g_rPatBands), w=g_engW, h=g_engHB;
@@ -753,7 +762,7 @@ void RDrawPatBands()
       if(!g_rPatBands[i].rayRight &&
          !RPlatTimeToX(g_rPatBands[i].t1,x1)) x1=w-1;
       if(x1<0||x0>=w||x1<x0) continue;
-      RFillRect(g_engZg,w,h,x0,y0,x1,y1,g_rPatBands[i].argb);
+      RFillRect(g_engBg,w,h,x0,y0,x1,y1,g_rPatBands[i].argb);
    }
 }
 
