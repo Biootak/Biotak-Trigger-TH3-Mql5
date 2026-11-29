@@ -100,9 +100,6 @@ static int g_symbolStateCount = 0;
 #define MAX_SYMBOL_STATES 100              // Maximum symbols to track
 #define SYMBOL_STATE_LRU_THRESHOLD 50      // Trigger LRU eviction above this count
 #define SYMBOL_STATE_INACTIVE_HOURS 24     // Only evict states inactive for 24+ hours
-#define LOCK_TIMEOUT_SECONDS 2             // Stale lock timeout
-#define LOCK_MAX_ATTEMPTS 5                // Maximum lock acquisition attempts
-#define LOCK_RETRY_DELAY_MS 20             // Delay between lock attempts
 
 // Cached symbol state index (performance: 50+ calls/tick   1 call/tick)
 static int _g_cachedStateIdx = -1;
@@ -127,7 +124,7 @@ static uint g_pInitBaseRestoreMs = 0;
 
 //+------------------------------------------------------------------+
 //| Get index of state for current symbol (or create new)            |
-//| CRITICAL FIX: Buffer overflow prevention + Enhanced mutex        |
+//| CRITICAL FIX: Buffer overflow prevention                       |
 //+------------------------------------------------------------------+
 int GetSymbolStateIndex()
 {
@@ -149,45 +146,8 @@ int GetSymbolStateIndex()
         return -1;
     }
     
-    //                                                                
-    // CRITICAL FIX #2: Enhanced Lock with Stale Detection
-    //                                                                
-    string lockName = "Biotak_StateAccess_Lock_" + currentSymbol;
-    string lockTimeName = lockName + "_Time";
-    
-    // Check for stale lock
-    if(GlobalVariableCheck(lockTimeName)) {
-        datetime lockTime = (datetime)GlobalVariableGet(lockTimeName);
-        if(TimeCurrent() - lockTime > LOCK_TIMEOUT_SECONDS) {
-            Print("   Stale lock detected (", TimeCurrent() - lockTime, "s old), forcing release");
-            GlobalVariableDel(lockName);
-            GlobalVariableDel(lockTimeName);
-        }
-    }
-    
-    // Try to acquire lock
-    bool lockAcquired = false;
-    for(int attempt = 0; attempt < LOCK_MAX_ATTEMPTS; attempt++)
-    {
-        if(!GlobalVariableCheck(lockName))
-        {
-            GlobalVariableSet(lockName, 1.0);
-            GlobalVariableSet(lockTimeName, (double)TimeCurrent());
-            GlobalVariableTemp(lockName);
-            GlobalVariableTemp(lockTimeName);
-            lockAcquired = true;
-            break;
-        }
-        Sleep(LOCK_RETRY_DELAY_MS);
-    }
-    
-    if(!lockAcquired)
-    {
-        Print("  CRITICAL: GetSymbolStateIndex failed to acquire lock after ", LOCK_MAX_ATTEMPTS, " attempts");
-        Print("   Symbol: ", currentSymbol, " - Aborting to prevent race condition");
-        return -1; // CRITICAL FIX: Return error instead of proceeding
-    }
-    
+    // The state array is program-local. A terminal-global mutex cannot protect
+    // it and only makes same-symbol instances contend on a shared name.
     //                                                                
     // CRITICAL FIX #3: Bounds-Checked Search
     //                                                                
@@ -208,10 +168,6 @@ int GetSymbolStateIndex()
             break;
         }
     }
-    
-    // Release lock
-    GlobalVariableDel(lockName);
-    GlobalVariableDel(lockTimeName);
     
     if(resultIndex >= 0)
     {

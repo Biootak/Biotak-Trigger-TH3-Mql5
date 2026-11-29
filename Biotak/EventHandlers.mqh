@@ -3211,6 +3211,11 @@ bool g_inChartEvent = false;
 static bool   g_heavyFramePending = false;
 static uint   s_heavyFrameAskMs   = 0;
 static string g_heavyFrameWhy     = "";
+static bool   g_rendererFallbackPending = false;
+static bool   s_heavyFrameRan      = false;
+#ifdef BTRS_TEST_HOOKS
+bool g_btrsBypassSeedHold = false;
+#endif
 static bool   s_coopOwed[COOP_JOB_COUNT];
 static uint   s_coopOwedMs[COOP_JOB_COUNT];
 static uint   s_coopRuns = 0;
@@ -3225,9 +3230,10 @@ static uint   s_coopFrameStarved = 0;
 // logged wait is the latency of the press that started it, not of the last one.
 void ScheduleHeavyFrame(const string why)
 {
+   if(why == "renderer-fallback") g_rendererFallbackPending = true;
    if(!g_heavyFramePending) s_heavyFrameAskMs = GetTickCount();
    g_heavyFramePending = true;
-   g_heavyFrameWhy     = why;
+   if(!g_rendererFallbackPending || why == "renderer-fallback") g_heavyFrameWhy = why;
    if(!s_coopOwed[COOP_JOB_HEAVY_FRAME]) s_coopOwedMs[COOP_JOB_HEAVY_FRAME] = GetTickCount();
    s_coopOwed[COOP_JOB_HEAVY_FRAME] = true;
 }
@@ -3267,6 +3273,7 @@ void RedrawAllObjects(bool force_redraw=false)
     // below sets it, and OnCalculateHandler only spends a chart repaint when it
     // is set (see g_lastRedrawDidWork).
     g_lastRedrawDidWork = false;
+    s_heavyFrameRan = false;
     // P-PERF-03: reset the phase ledger for this frame (see the CPU report at
     // the end of OnCalculateHandler).
     g_p3MsBase = 0; g_p3MsAtr = 0; g_p3MsHistory = 0; g_p3MsLevels = 0; g_p3MsLabels = 0; g_p3MsOverlay = 0;
@@ -3517,7 +3524,11 @@ void RedrawAllObjects(bool force_redraw=false)
     //     scaling factor, so the seed arrives as a silent render).
     bool seedHold   = seedWait && (!g_adoptPreviousTopology ||
                                    g_buildStage != 0 || g_forceClearOnNextDraw);
+#ifdef BTRS_TEST_HOOKS
+    if(seedHold && !g_btrsBypassSeedHold && nowMs - s_seedWaitStartMs < 20000) { g_redrawTHLevelsNeeded = true; return; }
+#else
     if(seedHold && nowMs - s_seedWaitStartMs < 20000) { g_redrawTHLevelsNeeded = true; return; }
+#endif
     if(s_seedWaitStartMs != 0)
         s_seedWaitStartMs = 0;   // the gate opened: re-arm for the next unseeded stretch
     
@@ -3625,14 +3636,19 @@ void RedrawAllObjects(bool force_redraw=false)
         // hasPendingWork true and minWait at 0 for every later frame - turning a
         // deferred edit into a permanent zero-gate. The debt is paid, so it is
         // cleared, and the pump stops owing it.
-        g_heavyFramePending = false;
-        g_heavyFrameWhy     = "";
-        s_coopOwed[COOP_JOB_HEAVY_FRAME] = false;
+        s_heavyFrameRan = true;
+        if(!g_rendererFallbackPending)
+        {
+            g_heavyFramePending = false;
+            g_heavyFrameWhy     = "";
+            s_coopOwed[COOP_JOB_HEAVY_FRAME] = false;
+        }
         return;
     }
 
     // From here on this frame is doing real work (labels and/or levels).
     g_lastRedrawDidWork = true;
+    s_heavyFrameRan = true;
 
     DrawMainLevels(objectPrefix);
     // P-PERF-03: the pipeline render above is the frame's heaviest phase.
@@ -4136,7 +4152,7 @@ void RedrawAllObjects(bool force_redraw=false)
     // the only place that actually ran the body. The ledger reports BOTH numbers
     // because they are different problems: `waited` is the latency the press paid
     // (the scheduling), `body` is the frame cost itself (the rendering).
-    if(g_heavyFramePending)
+    if(g_heavyFramePending && !g_rendererFallbackPending)
     {
         int deferMs = (int)(GetTickCount() - s_heavyFrameAskMs);
         int bodyMs  = (int)(GetTickCount() - nowMs);
@@ -4863,6 +4879,10 @@ void BaseKnotEngPump()
     BaseKnotDirWitness();   // P-BK-111: the flip's record, reported on the flushed channel
 }
 
+#ifdef BTRS_TEST_HOOKS
+ulong g_btrsCalcThrottleSkips=0;
+#endif
+
 int OnCalculateHandler(const int rates_total, const int prev_calculated, const datetime &time[], const double &open[], const double &high[], const double &low[], const double &close[], const long &tick_volume[], const long &volume[], const int &spread[]) {
     static uint s_lastCPUTime = 0;
     static int s_cpuWarningCount = 0;
@@ -4875,6 +4895,48 @@ int OnCalculateHandler(const int rates_total, const int prev_calculated, const d
     if(IsIndicatorHidden())
     {
         return(rates_total);
+    }
+
+    static uint s_lastTickMs = 0;
+    static double s_lastPrice = 0;
+    static datetime s_lastBarTime = 0;
+    static int s_lastPeriod = -1;
+    static double s_lastCustomPrice = 0;
+
+    const uint nowMs = GetTickCount();
+    const double currentPrice = (rates_total > 0) ? close[rates_total-1] : 0;
+    const datetime currentBarTime = (rates_total > 0) ? time[rates_total-1] : (datetime)0;
+    const int currentPeriod = Period();
+    const double currentCustomPrice = g_customTHStartPrice;
+
+    double priceChangePercent = 0;
+    if(s_lastPrice > 0 && currentPrice > 0)
+        priceChangePercent = MathAbs((currentPrice - s_lastPrice) / s_lastPrice) * 100.0;
+    const bool significantPriceChange = (priceChangePercent > 0.1);
+    const bool barsChanged = (currentBarTime != s_lastBarTime && s_lastBarTime != 0);
+    const bool isNewBar = barsChanged;
+    const bool timeframeChanged = (s_lastPeriod == -1)
+                                  ? g_periodChangedOnAttach
+                                  : (currentPeriod != s_lastPeriod);
+    bool customPriceChanged = false;
+    if(g_thStartPointType == TH_START_POINT_CUSTOM_PRICE)
+        customPriceChanged = (MathAbs(currentCustomPrice - s_lastCustomPrice) > EPSILON_PRICE);
+
+    const bool tickThrottled = (nowMs - s_lastTickMs < 50 && s_lastTickMs != 0);
+    int invalidationFlags = CACHE_INV_NONE;
+    if(timeframeChanged) invalidationFlags |= CACHE_INV_TIMEFRAME;
+    if(barsChanged) invalidationFlags |= CACHE_INV_NEW_BAR;
+    if(customPriceChanged) invalidationFlags |= CACHE_INV_CUSTOM_PRICE;
+    if(invalidationFlags != CACHE_INV_NONE)
+        ApplyCacheInvalidation(invalidationFlags, s_lastPeriod, currentPeriod, s_lastCustomPrice, currentCustomPrice);
+
+    if(rates_total > 0 && tickThrottled && !isNewBar && !g_redrawTHLevelsNeeded && g_initialized &&
+       !g_forceClearOnNextDraw && !significantPriceChange && !timeframeChanged && !customPriceChanged)
+    {
+#ifdef BTRS_TEST_HOOKS
+        g_btrsCalcThrottleSkips++;
+#endif
+        return rates_total;
     }
 
     // PERF: Cache Bid/Ask once per tick (moved after hidden check)
@@ -4909,57 +4971,8 @@ int OnCalculateHandler(const int rates_total, const int prev_calculated, const d
     // UI half only â€” Lite compiles no renderer (P-BUILD-01).
 #ifndef BUILD_LITE
     TH3PivotMarkersUpdate();
-    TH3HitPivotForward();   // P-TH3-STEP-04: the active pattern's ladder follows its own reaction
+    TH3HitPivotForward(currentBarTime);   // P-TH3-STEP-04: the active pattern's ladder follows its own reaction
 #endif
-
-    static uint s_lastTickMs = 0;
-    static double s_lastPrice = 0;
-    static datetime s_lastBarTime = 0;
-    static int s_lastPeriod = -1;
-    static double s_lastCustomPrice = 0;
-
-    uint nowMs = GetTickCount();
-    double currentPrice = (rates_total > 0) ? close[rates_total-1] : 0;
-    datetime currentBarTime = (rates_total > 0) ? time[rates_total-1] : (datetime)0;
-    int currentPeriod = Period();
-    double currentCustomPrice = g_customTHStartPrice;
-
-    double priceChangePercent = 0;
-    if(s_lastPrice > 0 && currentPrice > 0) {
-        priceChangePercent = MathAbs((currentPrice - s_lastPrice) / s_lastPrice) * 100.0;
-    }
-    bool significantPriceChange = (priceChangePercent > 0.1);
-    bool barsChanged = (currentBarTime != s_lastBarTime && s_lastBarTime != 0);
-    bool isNewBar = barsChanged;
-    // P-PERF-95 (BUG-04, 2026-10-13) â€” THE WITNESS THAT SURVIVES THE RELOAD.
-    //
-    // `s_lastPeriod` is a function-local static, so on MT5 the very reload a
-    // timeframe switch performs re-initialises it: the first frame after the
-    // switch read -1, this test called it "no change", and the
-    // CACHE_INV_TIMEFRAME arm below was unreachable on the one event it was
-    // written for. The first frame of an instance therefore asks the
-    // cross-reload stamp instead (ResolvePeriodChangeAttach, resolved at the
-    // end of OnInitHandler); every later frame keeps using the static, which is
-    // the cheaper witness and equally correct once it has been seeded.
-    bool timeframeChanged = (s_lastPeriod == -1)
-                            ? g_periodChangedOnAttach
-                            : (currentPeriod != s_lastPeriod);
-    bool customPriceChanged = false;
-    if(g_thStartPointType == TH_START_POINT_CUSTOM_PRICE) {
-        customPriceChanged = (MathAbs(currentCustomPrice - s_lastCustomPrice) > EPSILON_PRICE);
-    }
-
-    // Tick throttle: skip redundant ticks within 50ms
-    bool tickThrottled = (nowMs - s_lastTickMs < 50 && s_lastTickMs != 0);
-
-    // Cache invalidation flags
-    int invalidationFlags = CACHE_INV_NONE;
-    if(timeframeChanged) invalidationFlags |= CACHE_INV_TIMEFRAME;
-    if(barsChanged) invalidationFlags |= CACHE_INV_NEW_BAR;
-    if(customPriceChanged) invalidationFlags |= CACHE_INV_CUSTOM_PRICE;
-    if(invalidationFlags != CACHE_INV_NONE) {
-        ApplyCacheInvalidation(invalidationFlags, s_lastPeriod, currentPeriod, s_lastCustomPrice, currentCustomPrice);
-    }
 
     // VIEWLOCK-OFF:
     //if(g_viewRestorePending) {
@@ -4968,13 +4981,6 @@ int OnCalculateHandler(const int rates_total, const int prev_calculated, const d
 
     if(rates_total > 0)
     {
-        // FIX: If not fully initialized, don't throttle redraws to ensure levels appear as soon as data is ready
-        if(tickThrottled && !isNewBar && !g_redrawTHLevelsNeeded && g_initialized &&
-           !g_forceClearOnNextDraw && !significantPriceChange &&
-           !timeframeChanged && !customPriceChanged) {
-            return rates_total;
-        }
-
         LogRedrawDecision(isNewBar, timeframeChanged, customPriceChanged,
                           g_redrawTHLevelsNeeded, g_forceClearOnNextDraw,
                           significantPriceChange, tickThrottled);
@@ -8418,8 +8424,13 @@ void LogRedrawDecision(const bool isNewBar,
 void RunIncrementalObjectCleanup()
 {
     if(g_customPriceLineDragging) return;
+    static bool s_cleanupPending = false;
+    static uint s_cleanupNextMs = 0;
+    if(g_lastObjectCleanup == 0) s_cleanupNextMs = 0;
+    const uint cleanupNowMs = GetTickCount();
+    const uint cleanupIntervalMs = s_cleanupPending ? 50u : (uint)CLEANUP_INTERVAL_SECONDS * 1000u;
+    if(s_cleanupNextMs != 0 && cleanupNowMs - s_cleanupNextMs < cleanupIntervalMs) return;
     datetime currentTime = TimeGMT();
-    if(currentTime - g_lastObjectCleanup <= CLEANUP_INTERVAL_SECONDS) return;
 
     // P-PERF-105 (2026-10-16) â€” THE FIRST INTERVAL AFTER ATTACH SEEDS THE
     // BASELINE; IT DOES NOT WALK THE CHART.
@@ -8444,13 +8455,14 @@ void RunIncrementalObjectCleanup()
     {
         g_objectCountLast = ObjectsTotal(0, -1, -1);
         g_lastObjectCleanup = currentTime;
+        s_cleanupNextMs = cleanupNowMs;
         return;
     }
 
     TH3_PROF_START(ObjectCleanup);
     int currentObjectCount = ObjectsTotal(0, -1, -1);
 
-    if(currentObjectCount > g_objectCountLast + OBJECT_COUNT_INCREASE_THRESHOLD) {
+    if(s_cleanupPending || currentObjectCount > g_objectCountLast + OBJECT_COUNT_INCREASE_THRESHOLD) {
         datetime cutoffTime = currentTime - 3600;
         string objectPrefix = GetLevelObjectPrefix();
         int currentPrefixLen = StringLen(objectPrefix);
@@ -8465,15 +8477,18 @@ void RunIncrementalObjectCleanup()
 
         int processed = 0;
         int i = s_cleanupCursor;
-        for(; i >= 0 && processed < maxCleanupItems; i--, processed++) {
+        const ulong cleanupStartUs = GetMicrosecondCount();
+        for(; i >= 0 && processed < maxCleanupItems; processed++) {
+            if(processed > 0 && GetMicrosecondCount() - cleanupStartUs >= 6000) break;
             string objName = ObjectName(0, i);
-            if(objName == "") continue;
+            bool deleted = false;
+            if(objName == "") { i--; continue; }
 
             bool isOurs = false;
             if(StringLen(objName) >= indicatorPrefixLen && StringSubstr(objName, 0, indicatorPrefixLen) == indicatorPrefix) isOurs = true;
-            if(!isOurs) continue;
-            if(StringFind(objName, "_BK_") >= 0) continue;   // P-BK-01: never emergency-wipe user drawings
-            if(StringFind(objName, "_HRAY_") >= 0) continue;   // P-HR-05: rays are their own layer, same law
+            if(!isOurs) { i--; continue; }
+            if(StringFind(objName, "_BK_") >= 0) { i--; continue; }   // P-BK-01: never emergency-wipe user drawings
+            if(StringFind(objName, "_HRAY_") >= 0) { i--; continue; }   // P-HR-05: rays are their own layer, same law
 
             //--- P-SESS-13 (2026-10-29) â€” A SESSION BOX IS OLD BY DESIGN, AND THIS
             //--- WALK WAS DELETING IT FOR THAT.
@@ -8518,27 +8533,30 @@ void RunIncrementalObjectCleanup()
             //--- the only leak an age rule is here to prevent â€” so it is exempted HERE,
             //--- and the exemption is one name: SESS_TAG, spelled literally because this
             //--- file must also compile where the sessions module is absent.
-            if(StringFind(objName, indicatorPrefix + "SESS_") == 0) continue;   // P-SESS-43
+            if(StringFind(objName, indicatorPrefix + "SESS_") == 0) { i--; continue; }   // P-SESS-43
 
-            if(StringFind(objName, "TH3_Structure_") == 0) continue;
-            if(StringLen(objName) >= currentPrefixLen && StringSubstr(objName, 0, currentPrefixLen) == objectPrefix) continue;
+            if(StringFind(objName, "TH3_Structure_") == 0) { i--; continue; }
+            if(StringLen(objName) >= currentPrefixLen && StringSubstr(objName, 0, currentPrefixLen) == objectPrefix) { i--; continue; }
 
             datetime objTime = (datetime)ObjectGetInteger(0, objName, OBJPROP_TIME);
             if(objTime > 0 && objTime < cutoffTime) {
-                CacheRemoveObject(objName);
                 g_suppressDeleteEvents = true;
                 g_suppressDeleteEventsUntilMs = GetTickCount() + 250;
-                ObjectDelete(0, objName);
+                deleted = ObjectDelete(0, objName);
                 g_suppressDeleteEvents = false;
+                if(deleted) CacheRemoveObject(objName);
             }
+            if(!deleted) i--;
         }
 
-        if(i < 0) s_cleanupCursor = currentObjectCount - 1;
-        else s_cleanupCursor = i;
+        s_cleanupCursor = i;
+        s_cleanupPending = (i >= 0);
     }
+    else s_cleanupPending = false;
 
     g_objectCountLast = currentObjectCount;
     g_lastObjectCleanup = currentTime;
+    s_cleanupNextMs = cleanupNowMs;
     TH3_PROF_END(ObjectCleanup);
 }
 
@@ -8876,13 +8894,37 @@ void CoopPump()
             s_coopOwed[job] = false;
             break;
          case COOP_JOB_HEAVY_FRAME:
-            // The frame clears the pending flag itself, but ONLY once it really
-            // ran - so a gate that refuses the pass leaves the job owed instead
-            // of silently dropping the user's edit.
+         {
+            // A refused pass leaves the job owed; a renderer fallback stays
+            // sticky until its native base ladder has actually been rebuilt.
+            const bool rendererFallback = g_rendererFallbackPending;
             RedrawAllObjects(false);
-            s_coopFrameRuns++;
+            bool fallbackSettled = (rendererFallback && s_heavyFrameRan && !IsIndicatorHidden());
+            if(fallbackSettled)
+            {
+#ifndef BUILD_LITE
+#ifdef BIOTAK_RENDER_ENGINE
+#ifdef BIOTAK_RENDER_PATTERNS
+               UpdateAllTH3Objects();
+#else
+               if(ObjectFind(0, TH3_BASE_EDITOR) >= 0 && !TH3BaseLadderNativeReady())
+                  TH3BaseLadderRender();
+#endif
+               if(ObjectFind(0, TH3_BASE_EDITOR) >= 0)
+                  fallbackSettled = TH3BaseLadderNativeReady();
+#endif
+#endif
+            }
+            if(fallbackSettled)
+            {
+               g_rendererFallbackPending = false;
+               g_heavyFramePending = false;
+               g_heavyFrameWhy     = "";
+            }
             if(!g_heavyFramePending) s_coopOwed[job] = false;
+            s_coopFrameRuns++;
             break;
+         }
       }
 
       uint spent  = GetTickCount() - t0;

@@ -108,28 +108,40 @@ bool g_rbrZoneShow=true;   // the normal zone family's switch (F + MID ZONES)
 // fresh family is a mask flip. Init = empty store = stale.
 bool g_rbrZonesStale=true;
 
-bool RBridgeActive() { return g_rbrArmed; }
+#ifndef BUILD_LITE
+void TH3BaseLadderCanvasInvalidate();
+#endif
+void ScheduleHeavyFrame(const string why);
+void RBridgeEngineFailed();
+
+bool RBridgeActive()
+{
+   if(g_rbrArmed && !g_rEngineLive) RBridgeEngineFailed();
+   return g_rbrArmed && g_rEngineLive && g_engReady;
+}
 bool RBridgeZonesStale() { return g_rbrZonesStale; }
 void RBridgeZonesMarkStale() { g_rbrZonesStale=true; }   // the OFF render skipped the staging
 
-void RBridgeSyncUnderMask(const bool linesWanted)
+bool RBridgeSyncUnderMask(const bool linesWanted)
 {
    RSceneUnderLinesVisible(linesWanted);
-   if(g_engObjBg=="") return;
+   if(g_engObjBg=="") { g_engMaskDirty=true; return false; }
    const bool wantBg=(!g_rbrLastHidden && linesWanted);
-   if(g_rbrMaskInited && g_rbrBgShow==wantBg) return;
-   if(ObjectFind(0,g_engObjBg)>=0) RPlatLayerTimeframes(g_engObjBg,wantBg);
+   if(g_rbrMaskInited && !g_engMaskDirty && g_rbrBgShow==wantBg) return true;
+   if(!RPlatLayerTimeframes(g_engObjBg,wantBg)) { g_engMaskDirty=true; return false; }
    g_rbrBgShow=wantBg;
+   return true;
 }
 
-void RBridgeSyncZoneMask(const bool zonesWanted)
+bool RBridgeSyncZoneMask(const bool zonesWanted)
 {
    RSceneZonesVisible(zonesWanted);
-   if(g_engObjZg=="") return;
+   if(g_engObjZg=="") { g_engMaskDirty=true; return false; }
    const bool wantZg=(!g_rbrLastHidden && (zonesWanted || g_rDrawPatBands));
-   if(g_rbrMaskInited && g_rbrZgShow==wantZg) return;
-   if(ObjectFind(0,g_engObjZg)>=0) RPlatLayerTimeframes(g_engObjZg,wantZg);
+   if(g_rbrMaskInited && !g_engMaskDirty && g_rbrZgShow==wantZg) return true;
+   if(!RPlatLayerTimeframes(g_engObjZg,wantZg)) { g_engMaskDirty=true; return false; }
    g_rbrZgShow=wantZg;
+   return true;
 }
 
 // P-PERF-158 (2026-10-29) — THE STAGING STORE GROWS IN BLOCKS, NOT ONE REC AT A
@@ -219,7 +231,7 @@ void RBridgeInit()
    // and the next attach arms the canvas again. The sweep above already ran,
    // so a previous build's bitmap layers cannot ghost on the chart.
    //=========================================================================
-   if(RBridgeDisarmed) { g_rEngineLive=false; g_rbrArmed=false; return; }
+   if(RBridgeDisarmed) { g_rEngineLive=false; g_rbrArmed=false; g_engBridgeMasks=false; return; }
    ArrayResize(g_rbrLines,0);
    ArrayResize(g_rbrTexts,0);
    ArrayResize(g_rbrZones,0);
@@ -237,12 +249,15 @@ void RBridgeInit()
    g_engUnderBack=false;       // ladder lines draw OVER the candles, like their HLINEs did
    g_engUnderZ=2;              // above zones (0) and Factor's line rung (1)
    g_engTextZ=3;               // labels above their own lines
+   g_engBridgeMasks=true; g_engMaskDirty=true;
    g_rbrArmed=true;
-   REngineEnsure();            // creates the layers now if the chart is measurable
+   REngineEnsure();
+   if(!g_rEngineLive) { g_rbrArmed=false; g_engBridgeMasks=false; }
 }
 
 void RBridgeShutdown()
 {
+   g_engBridgeMasks=false;
    if(!g_rbrArmed) return;
    REngineShutdown();
    g_rbrArmed=false;
@@ -490,7 +505,7 @@ void RBridgeZonesCommit()
    if(!g_rbrDirtyZones) return;
    g_rbrDirtyZones=false;
    RBridgeZonesPush();
-   if(!g_rbrLastHidden) REnginePaint();
+   if(!g_rbrLastHidden) REnginePaintChecked();
 }
 
 //==================== zone family: press-time walks =================
@@ -512,7 +527,7 @@ int RBridgeTriggerWalk(const bool on,int &seen)
    if(written>0)
    {
       RBridgeZonesPush();
-      if(!g_rbrLastHidden) REnginePaint();
+      if(!g_rbrLastHidden) REnginePaintChecked();
    }
    return written;
 }
@@ -557,7 +572,7 @@ int RBridgeZoneRecolour()
    if(touched>0)
    {
       RBridgeZonesPush();
-      if(!g_rbrLastHidden) REnginePaint();
+      if(!g_rbrLastHidden) REnginePaintChecked();
    }
    return touched;
 }
@@ -572,7 +587,7 @@ void RBridgeZoneFamilyMask(const bool show)
    g_rbrZoneShow=want;
    if(!REngineEnsure()) return;
    RBridgeSyncZoneMask(want);
-   if(!g_rbrLastHidden) REnginePaint();
+   if(!g_rbrLastHidden) REnginePaintChecked();
 }
 
 //==================== commit (end of the render pass) ===============
@@ -612,6 +627,39 @@ RBrPatBandRec g_rbrPatBands[];
 RBrPatDotRec  g_rbrPatDots[];
 int  g_rbrPatDirtySegs=0, g_rbrPatDirtyTexts=0;
 int  g_rbrPatDirtyBands=0, g_rbrPatDirtyDots=0;
+
+void RBridgeEngineFailed()
+{
+   if(!g_rbrArmed) return;
+   g_rbrArmed=false;
+   g_engBridgeMasks=false;
+   ArrayResize(g_rbrLines,0);  ArrayResize(g_rbrTexts,0);
+   ArrayResize(g_rbrZones,0);
+   ArrayResize(g_rbrPatSegs,0); ArrayResize(g_rbrPatTexts,0);
+   ArrayResize(g_rbrPatBands,0); ArrayResize(g_rbrPatDots,0);
+   g_rbrPatDirtySegs=0; g_rbrPatDirtyTexts=0;
+   g_rbrPatDirtyBands=0; g_rbrPatDirtyDots=0;
+   for(int i=0;i<3;i++){ g_rbrPin[i]=""; g_rbrPrevPin[i]=""; }
+   g_rbrDirtyUnder=false; g_rbrDirtyTexts=false; g_rbrDirtyZones=false;
+   g_rbrStageLines=false; g_rbrStageLabels=false; g_rbrStageZones=false;
+   g_rbrLCursor=0; g_rbrTCursor=0; g_rbrZCursor=0;
+   g_rbrMaskInited=false; g_rbrLastHidden=true;
+   g_rbrLineShow=true; g_rbrTextShow=true; g_rbrZoneShow=true;
+   g_rbrBgShow=false; g_rbrZgShow=false; g_rbrZonesStale=true;
+#ifndef BUILD_LITE
+   TH3BaseLadderCanvasInvalidate();
+#endif
+   g_forceClearOnNextDraw=true;
+   g_redrawTHLevelsNeeded=true;
+   ScheduleHeavyFrame("renderer-fallback");
+}
+
+bool REnginePaintChecked()
+{
+   const bool painted=REnginePaint();
+   if(!painted && !g_rEngineLive) RBridgeEngineFailed();
+   return painted;
+}
 
 // Family membership: the name wears THIS base (pattern names are
 // `ABCD_Pattern_<digits>`, the overlay's `TH3_MP_` variant prefixed), and the
@@ -916,7 +964,7 @@ void RBridgePatternCommit(const string base)
    if(g_rbrPatDirtyTexts>0){ g_rbrPatDirtyTexts=0; changed=true; RBrPushFront(); }
    if(g_rbrPatDirtyBands>0){ g_rbrPatDirtyBands=0; changed=true; RBrPushBands(); }
    if(g_rbrPatDirtyDots>0){ g_rbrPatDirtyDots=0; changed=true; RBrPushDots(); }
-   if(changed && !g_rbrLastHidden) REnginePaint();
+   if(changed && !g_rbrLastHidden) REnginePaintChecked();
 }
 
 // A pattern deleted (TH3Tool's prefix sweep): its canvas rows leave in one
@@ -959,7 +1007,7 @@ void RBridgePatternDropBase(const string base)
    ArrayResize(g_rbrPatDots,w);
    if(!any) return;
    RBrPushSegs(); RBrPushFront(); RBrPushBands(); RBrPushDots();
-   if(!g_rbrLastHidden) REnginePaint();
+   if(!g_rbrLastHidden) REnginePaintChecked();
 }
 
 // The P-TH3-P6f activation mask, canvas twin: targets and mids belong to the
@@ -986,7 +1034,7 @@ void RBridgeLadderMask(const string base,const bool visible)
       }
    if(!changed) return;
    RBrPushSegs(); RBrPushFront();
-   if(!g_rbrLastHidden) REnginePaint();
+   if(!g_rbrLastHidden) REnginePaintChecked();
 }
 
 // A pattern deleted (or the family retired on teardown): clear its canvas rows
@@ -998,7 +1046,7 @@ void RBridgePatternClear()
    ArrayResize(g_rbrPatSegs,0); ArrayResize(g_rbrPatTexts,0);
    ArrayResize(g_rbrPatBands,0); ArrayResize(g_rbrPatDots,0);
    RBrPushSegs(); RBrPushFront(); RBrPushBands(); RBrPushDots();
-   if(!g_rbrLastHidden) REnginePaint();
+   if(!g_rbrLastHidden) REnginePaintChecked();
 }
 
 void RBridgeEnd()
@@ -1065,7 +1113,7 @@ void RBridgeEnd()
    // Paint now: a level change lands on the frame that made it, not up to a
    // timer cadence later (the object path drew on this very frame too). The
    // frameKey skips this to two reads when nothing changed.
-   if(changed && !g_rbrLastHidden) REnginePaint();
+   if(changed && !g_rbrLastHidden) REnginePaintChecked();
 #ifdef BTRS_SCENE_DUMP
    if(GlobalVariableCheck("BTRS_DUMP")) RBridgeDumpCsv();   // a commit dumps at once
 #endif
@@ -1143,28 +1191,31 @@ void RBridgeDumpTick()
 void RBridgePump(const bool hidden,const bool linesVisible,const bool zonesVisible)
 {
    if(!g_rbrArmed) return;
+   if(!g_rEngineLive) { RBridgeEngineFailed(); return; }
    g_rbrLastHidden=hidden;
-   if(!REngineEnsure()) return;
+   if(!REngineEnsure()) { if(!g_rEngineLive) RBridgeEngineFailed(); return; }
    const bool wantLines=(!hidden && linesVisible);   // == lineTf != OBJ_NO_PERIODS
    const bool wantTexts=(!hidden);                   // == labelTf != OBJ_NO_PERIODS
    // the zone family answers to its OWN switch + F; L never owns it (the
    // `_Top`/`_Bottom` boundary-line names it used to mask are legacy - the
    // current object family is the rectangle + `_B_*` border segments)
    const bool wantZones=(!hidden && zonesVisible);
-   if(!g_rbrMaskInited || g_rbrLineShow!=wantLines || g_rbrTextShow!=wantTexts ||
+   if(!g_rbrMaskInited || g_engMaskDirty || g_rbrLineShow!=wantLines || g_rbrTextShow!=wantTexts ||
       g_rbrZoneShow!=wantZones)
    {
       g_rbrLineShow=wantLines; g_rbrTextShow=wantTexts; g_rbrZoneShow=wantZones;
-      RBridgeSyncUnderMask(wantLines);
-      RBridgeSyncZoneMask(wantZones);
-      RPlatLayerTimeframes(g_engObjFg,wantTexts);
+      bool masksOk = RBridgeSyncUnderMask(wantLines);
+      if(!RBridgeSyncZoneMask(wantZones)) masksOk=false;
+      if(!RPlatLayerTimeframes(g_engObjFg,wantTexts)) masksOk=false;
+      if(!masksOk) { g_engMaskDirty=true; return; }
       g_rbrMaskInited=true;
+      g_engMaskDirty=false;
    }
 #ifdef BTRS_SCENE_DUMP
    RBridgeDumpTick();      // the timer net also has to serve a settled chart
 #endif
    if(hidden) return;      // content paints are pointless while the family is masked off
-   REnginePaint();         // frameKey-guarded: a settled chart costs two chart reads
+   REnginePaintChecked();         // frameKey-guarded: a settled chart costs two chart reads
    // P-PANP (TEMPORARY 2026-11-23): ride/raster counts + per-family raster cost.
    // Routed to the FOCUS file, never the journal — a probe that costs a journal line
    // every second on two charts is the log spam it was supposed to diagnose.
@@ -1172,16 +1223,9 @@ void RBridgePump(const bool hidden,const bool linesVisible,const bool zonesVisib
    REnginePanProbeEmit();
    if(RPanProbeLine!="") FocusLog(RPanProbeLine);
    // P-ZN-DIAG (2026-11-20) — THE CANVAS ANSWERS ITSELF.
-   //
-   // MEASURED on the user's own screen (XAUUSDb M5, 14:18): the ring paints and
-   // NOTHING else does — no lines, no zones — while `[P-ZN] RenderZones en=1
-   // zones=289` says the family WAS staged in the same event. The object model
-   // therefore cannot answer this one: the pixels are a raster this file owns.
-   // So the pump reports what only it knows — the layer masks it wrote, how many
-   // recs were staged, how much INK each of the three buffers holds, and whether
-   // the presented stamp still lags its content version (an unpresented slot is
-   // a frame the terminal never received). Change-guarded, one line per 500 ms,
-   // on the FLUSHED channel (P-DRAW-126: `Print` buffers for minutes).
+   // Debug-only: even when output is disabled, the fingerprint queried chart
+   // objects and history every 500 ms. Shipping pumps must not pay for a probe.
+#ifdef BTRS_SCENE_DUMP
    {
       static string s_pumpWit = "";
       static uint   s_pumpMs  = 0;
@@ -1263,6 +1307,7 @@ void RBridgePump(const bool hidden,const bool linesVisible,const bool zonesVisib
          }
       }
    }
+#endif
 }
 
 #endif

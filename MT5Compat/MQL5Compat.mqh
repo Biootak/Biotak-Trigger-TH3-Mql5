@@ -1839,13 +1839,16 @@ bool CompatDeleteMatchesPrefix(const string nm, const uint now)
 bool CompatConsumeObjEvent(const int id, const string nm)
 {
    if(nm == "") return false;
-   const uint now = GetTickCount();
    bool ours = false;
-   if(id == CHARTEVENT_OBJECT_CREATE)
-      ours = (g_objTokInit && CompatTokenRead(g_objTokCreate, nm, now));
-   else if(id == CHARTEVENT_OBJECT_DELETE)
-      ours = (g_objTokInit && CompatTokenRead(g_objTokDelete, nm, now)) ||
-             CompatDeleteMatchesPrefix(nm, now);
+   if(id == CHARTEVENT_OBJECT_CREATE || id == CHARTEVENT_OBJECT_DELETE)
+   {
+      const uint now = GetTickCount();
+      if(id == CHARTEVENT_OBJECT_CREATE)
+         ours = (g_objTokInit && CompatTokenRead(g_objTokCreate, nm, now));
+      else
+         ours = (g_objTokInit && CompatTokenRead(g_objTokDelete, nm, now)) ||
+                CompatDeleteMatchesPrefix(nm, now);
+   }
    // P-PERF-156: the memo's event seam rides the SAME line the entries already
    // call for every event, so no new subscription and no shared line moves. A
    // create/delete the wrapper tokenised is our own command executing; a click,
@@ -2090,10 +2093,6 @@ bool CompatOneClickDedupe(const int id, const string sparam, const bool ours)
    {
       if(g_ccObjMs != 0 && g_ccObjOurs && now - g_ccObjMs <= COMPAT_CLICK_TWIN_MS)
       {
-         // P-DIAG-160 (temporary, remove with P-DRAW-143): the one drop that can
-         // eat a genuine dismissal — name it while the strip is being chased.
-         Print("[dsclick] DEDUPE dropped CHART_CLICK (obj=\"", g_ccObjName, "\" ",
-               (int)(now - g_ccObjMs), "ms before)");
          g_ccObjMs = 0; g_ccChartMs = 0; return true;
       }
       // A FOREIGN object click leaves nothing armed: the chart click is the release.

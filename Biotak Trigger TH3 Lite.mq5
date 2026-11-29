@@ -297,8 +297,7 @@ void OnChartEvent(const int id,
   // these two events. A tokened event is dropped here, before ANY handler
   // runs, exactly as if the terminal had not sent it. Full note:
   // MT5Compat\MQL5Compat.mqh, "THE PROGRAMMATIC OBJECT EVENT STORM".
-  if((id == CHARTEVENT_OBJECT_CREATE || id == CHARTEVENT_OBJECT_DELETE) &&
-     CompatConsumeObjEvent(id, sparam)) return;
+  if(CompatConsumeObjEvent(id, sparam)) return;
   // MT5-ONLY P-PERF-191 (2026-11-23): the engine layers' own property writes are
   // not a gesture — see the full note in "Biotak Trigger TH3.mq5".
   if(id == CHARTEVENT_OBJECT_CHANGE && StringFind(sparam, "BTRS_OBJ_") == 0) return;

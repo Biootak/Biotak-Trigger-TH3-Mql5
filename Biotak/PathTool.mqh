@@ -213,7 +213,7 @@ void PathCancel()
 #ifdef BIOTAK_RENDER_ENGINE
    REngineExtTimeContent(false);
    REngineDirtyFront();      // wipe the band's last pixels off the FRONT layer
-   REnginePaint();
+   REnginePaintChecked();
 #endif
    ChartViewLockRelease();
    ChartRedraw();
@@ -840,7 +840,7 @@ void PathPreviewMove(const datetime t, const double p)
    if(s_pathBandMode == 0)
    {
       REngineDirtyFront();
-      s_pathBandMode = (REnginePaint() ? 1 : 2);
+      s_pathBandMode = (REnginePaintChecked() ? 1 : 2);
       if(s_pathBandMode == 1)
       {
          if(s_pathPrevLive) { ObjectDelete(0, PathPreviewName()); s_pathPrevLive = false; }
@@ -849,13 +849,12 @@ void PathPreviewMove(const datetime t, const double p)
    }
    else if(s_pathBandMode == 1)
    {
-      //--- from here on the answer is IGNORED. A frame the engine skips (a resize
-      //--- rebuilding the buffers) leaves the band one frame stale, which the eye
-      //--- cannot see; building the object for it is what put two lines on the
-      //--- chart. A stale pixel is always better than a second surface.
+      //--- an ordinary skipped frame stays on canvas; fatal engine loss switches
+      //--- this armed gesture to the native preview instead of leaving it blank.
       REngineDirtyFront();
-      REnginePaint();
-      return;
+      REnginePaintChecked();
+      if(g_rEngineLive) return;
+      s_pathBandMode = 2;
    }
    s_pathCursorOk = false;   // the object path paints its own tip; the hook must not
 #endif
@@ -1434,7 +1433,7 @@ void PathFinish()
 #ifdef BIOTAK_RENDER_ENGINE
    REngineExtTimeContent(false);
    REngineDirtyFront();
-   REnginePaint();   // wipe the band off the layer the commit is about to share
+   REnginePaintChecked();   // wipe the band off the layer the commit is about to share
 #endif
    if(id != "" && segs >= 1)
    {

@@ -19,6 +19,7 @@ uint   g_engFg[];
 uint   g_engBg[];
 uint   g_engZg[];
 int    g_engW=0,g_engH=0;
+uint   g_engLayerProbeMs=0;
 // P-PERF-191 (2026-11-23) — THE RASTER IS TALLER THAN THE WINDOW.
 //
 // MEASURED: a vertical chart drag (the hand's own pan) re-fits CHART_PRICE_MIN/MAX
@@ -38,8 +39,15 @@ bool   g_engReady=false;
 // the three full-screen layers back behind the product's back.
 bool   g_rEngineLive=true;
 string g_engResFg="",g_engResBg="",g_engResZg="",g_engObjFg="",g_engObjBg="",g_engObjZg="";
-bool   g_rPaintDeferred=false;
+int    g_rPaintDeferDepth=0;
 bool   g_rSuppressRedraw=false;
+const double REnginePixelBudget=4000000.0;
+const uint   REngineUploadRetryMs=250;
+const uint   REngineLayerProbeMs=500;
+uint   g_engUploadRetryMs=0;
+int    g_engUploadFails=0;
+bool   g_engMaskDirty=true;
+bool   g_engBridgeMasks=false;
 
 //==================== [2] Scene =====================================
 // RLine.style is ENUM_LINE_STYLE as int (0=SOLID .. 4=DASHDOTDOT); the engine
@@ -461,79 +469,105 @@ string RFrameKey(const string mk)
           +"|"+IntegerToString(RPlatTimeAxisStamp());
 }
 
+void REngineRelease()
+{
+   if(g_engObjFg!="") RPlatLayerDelete(g_engObjFg);
+   if(g_engObjBg!="") RPlatLayerDelete(g_engObjBg);
+   if(g_engObjZg!="") RPlatLayerDelete(g_engObjZg);
+   if(g_engResFg!="") RPlatResourceFree(g_engResFg);
+   if(g_engResBg!="") RPlatResourceFree(g_engResBg);
+   if(g_engResZg!="") RPlatResourceFree(g_engResZg);
+   ArrayResize(g_engFg,0); ArrayResize(g_engBg,0); ArrayResize(g_engZg,0);
+   g_engW=0; g_engH=0; g_engHB=0; g_engM=0;
+   g_engLayerProbeMs=0;
+   g_engResFg=""; g_engResBg=""; g_engResZg="";
+   g_engObjFg=""; g_engObjBg=""; g_engObjZg="";
+   g_engReady=false; g_engMaskDirty=true;
+   g_engUploadRetryMs=0; g_engUploadFails=0;
+   g_rUnderPresented=-1; g_rTextsPresented=-1; g_rZonesPresented=-1;
+   g_rHaveBucket=false; g_rTimeMovedMs=0; g_rTimeStamp=""; g_rLastKey="";
+   g_rPanDy=0; g_rAnchorOk=false;
+}
+
+void REngineFail()
+{
+   REngineRelease();
+   g_rEngineLive=false;
+}
+
 bool REngineResize()
 {
-   int w=RPlatChartW(), h=RPlatChartH();
+   const int w=RPlatChartW(), h=RPlatChartH();
    if(w<=0||h<=0) return false;
-   g_engW=w; g_engH=h;
-   // P-PERF-191: the margin is a twelfth of the window, bounded — big enough to
-   // ride a whole drag step (measured 1..12 px) and small enough that a full
-   // raster (a zoom, a resize, a level update) grows by ~17 % at most.
-   g_engM=h/12;
-   if(g_engM<32) g_engM=32;
-   if(g_engM>96) g_engM=96;
-   g_engHB=h+2*g_engM;
+   int margin=h/12;
+   if(margin<32) margin=32;
+   if(margin>96) margin=96;
+   const int bufferH=h+2*margin;
+   if((double)w*(double)bufferH>REnginePixelBudget)
+   {
+      REngineFail();
+      return false;
+   }
+
+   REngineRelease();
+   g_engW=w; g_engH=h; g_engM=margin; g_engHB=bufferH;
    g_engResFg=RPlatResName("FG"); g_engResBg=RPlatResName("BG"); g_engResZg=RPlatResName("ZG");
    g_engObjFg=RPlatObjName("FG"); g_engObjBg=RPlatObjName("BG"); g_engObjZg=RPlatObjName("ZG");
    const int total=w*g_engHB;
-   if(ArrayResize(g_engFg,total)!=total) return false;
-   if(ArrayResize(g_engBg,total)!=total) return false;
-   if(ArrayResize(g_engZg,total)!=total) return false;
+   if(ArrayResize(g_engFg,total)!=total ||
+      ArrayResize(g_engBg,total)!=total ||
+      ArrayResize(g_engZg,total)!=total)
+   {
+      REngineFail();
+      return false;
+   }
    RBufClear(g_engFg,total,0); RBufClear(g_engBg,total,0); RBufClear(g_engZg,total,0);
-   bool okFg=RPlatResourceCreate(g_engResFg,g_engFg,w,g_engHB);
-   bool okBg=RPlatResourceCreate(g_engResBg,g_engBg,w,g_engHB);
-   bool okZg=RPlatResourceCreate(g_engResZg,g_engZg,w,g_engHB);
-   if(!g_engReady)
+   if(!RPlatResourceCreate(g_engResFg,g_engFg,w,g_engHB) ||
+      !RPlatResourceCreate(g_engResBg,g_engBg,w,g_engHB) ||
+      !RPlatResourceCreate(g_engResZg,g_engZg,w,g_engHB) ||
+      !RPlatLayerCreate(g_engObjBg,g_engResBg,0,0,w,h,g_engUnderBack,g_engUnderZ) ||
+      !RPlatLayerCreate(g_engObjFg,g_engResFg,0,0,w,h,false,g_engTextZ) ||
+      !RPlatLayerCreate(g_engObjZg,g_engResZg,0,0,w,h,true,0))
    {
-      // the label is EXACTLY the plot rect; the margin lives in the resource and
-      // is selected by OBJPROP_YOFFSET (see RPlatLayerRide) — never outside it
-      RPlatLayerCreate(g_engObjBg,g_engResBg,0,0,w,h,g_engUnderBack,g_engUnderZ);
-      RPlatLayerCreate(g_engObjFg,g_engResFg,0,0,w,h,false,g_engTextZ);
-      // the zone layer is BACK (behind the candles) at z=0 == the product's
-      // Z_CHART_ZONE, one rung under the under slot's ladder lines
-      RPlatLayerCreate(g_engObjZg,g_engResZg,0,0,w,h,true,0);
-      g_engReady=true;
+      REngineFail();
+      return false;
    }
-   else
+   const bool rideBg = RPlatLayerRide(g_engObjBg,g_engM);
+   const bool rideFg = RPlatLayerRide(g_engObjFg,g_engM);
+   const bool rideZg = RPlatLayerRide(g_engObjZg,g_engM);
+   if(!rideBg || !rideFg || !rideZg)
    {
-      RPlatLayerRefresh(g_engObjBg,g_engResBg,w,h);
-      RPlatLayerRefresh(g_engObjFg,g_engResFg,w,h);
-      RPlatLayerRefresh(g_engObjZg,g_engResZg,w,h);
+      REngineFail();
+      return false;
    }
-   RPlatLayerRide(g_engObjBg,g_engM);
-   RPlatLayerRide(g_engObjFg,g_engM);
-   RPlatLayerRide(g_engObjZg,g_engM);
-   g_rUnderPresented=-1;
-   g_rTextsPresented=-1;
-   g_rZonesPresented=-1;
-   g_rHaveBucket=false;
-   g_rTimeMovedMs=0;
-   g_rTimeStamp="";
-   g_rLastKey="";
-   g_rPanDy=0;
-   g_rAnchorOk=false;
-   return okFg && okBg && okZg;
-}
-bool REngineEnsure()
-{
-    if(!g_rEngineLive) return false;   // P-PERF-203: disarmed = no layers, ever
-   int w=RPlatChartW(), h=RPlatChartH();
-   if(w<=0||h<=0) return false;
-   if(!g_engReady || w!=g_engW || h!=g_engH) return REngineResize();
+   g_engLayerProbeMs=GetTickCount();
+   g_engReady=true;
    return true;
 }
+
+bool REngineEnsure()
+{
+   if(!g_rEngineLive) return false;
+   const int w=RPlatChartW(), h=RPlatChartH();
+   if(w<=0||h<=0) return false;
+   if(!g_engReady || w!=g_engW || h!=g_engH) return REngineResize();
+   const uint now=GetTickCount();
+   if(g_engLayerProbeMs==0 || now<g_engLayerProbeMs || now-g_engLayerProbeMs>=REngineLayerProbeMs)
+   {
+      g_engLayerProbeMs=now;
+      if(ObjectFind(0,g_engObjBg)<0 || ObjectFind(0,g_engObjFg)<0 || ObjectFind(0,g_engObjZg)<0)
+      {
+         REngineFail();
+         return false;
+      }
+   }
+   return true;
+}
+
 void REngineShutdown()
 {
-   if(g_engReady)
-   {
-      RPlatLayerDelete(g_engObjFg);
-      RPlatLayerDelete(g_engObjBg);
-      RPlatLayerDelete(g_engObjZg);
-   }
-   RPlatResourceFree(g_engResFg);
-   RPlatResourceFree(g_engResBg);
-   RPlatResourceFree(g_engResZg);
-   g_engReady=false;
+   REngineRelease();
+   g_rPaintDeferDepth=0;
 }
 
 void RDrawBands()
@@ -836,12 +870,27 @@ bool RHasTimeTexts()
    return false;
 }
 
-void REngineDeferPaint(const bool deferred) { g_rPaintDeferred=deferred; }
+void REngineDeferPaint(const bool deferred)
+{
+   if(deferred) g_rPaintDeferDepth++;
+   else if(g_rPaintDeferDepth>0) g_rPaintDeferDepth--;
+}
+
+bool REnginePaintDeferred() { return g_rPaintDeferDepth>0; }
+
+bool REnginePaintChecked();
 
 bool REnginePaint()
 {
-   if(g_rPaintDeferred) return false;
+   if(g_rPaintDeferDepth>0) return false;
    if(!REngineEnsure()) return false;
+   if(g_engMaskDirty)
+   {
+      if(g_engBridgeMasks) return false;
+      g_engMaskDirty=false;
+   }
+   if(g_engUploadRetryMs!=0 && (uint)(GetTickCount()-g_engUploadRetryMs)<REngineUploadRetryMs)
+      return false;
    RMapUpdate();
    long pmn=0,pmx=0;
    string mk=RMapBucketKey(pmn,pmx);
@@ -944,9 +993,14 @@ bool REnginePaint()
       if(panDy!=g_rPanDy)
       {
          const int yOff=g_engM+panDy;
-         RPlatLayerRide(g_engObjBg,yOff);
-         RPlatLayerRide(g_engObjFg,yOff);
-         RPlatLayerRide(g_engObjZg,yOff);
+         const bool rideBg = RPlatLayerRide(g_engObjBg,yOff);
+         const bool rideFg = RPlatLayerRide(g_engObjFg,yOff);
+         const bool rideZg = RPlatLayerRide(g_engObjZg,yOff);
+         if(!rideBg || !rideFg || !rideZg)
+         {
+            REngineFail();
+            return false;
+         }
          g_rPanDy=panDy;
          RPlatRedraw();
          g_rRides++; g_ppRideN++;
@@ -1011,18 +1065,50 @@ bool REnginePaint()
 
    double t2=RPlatNowMs();
    const ulong _ppP0=GetMicrosecondCount();
-   if(underDirty){ RPlatResourceCreate(g_engResBg,g_engBg,g_engW,g_engHB); g_rUnderPresented=g_rSceneVer; g_rBgPresents++; }
+   bool uploadOk=true;
+   if(underDirty)
+   {
+      if(RPlatResourceUpdate(g_engResBg,g_engBg,g_engW,g_engHB))
+      { g_rUnderPresented=g_rSceneVer; g_rBgPresents++; }
+      else uploadOk=false;
+   }
    else g_rBgSkips++;
-   if(frontDirty) { RPlatResourceCreate(g_engResFg,g_engFg,g_engW,g_engHB); g_rTextsPresented=g_rTextsVer; }
-   if(zonesDirty) { RPlatResourceCreate(g_engResZg,g_engZg,g_engW,g_engHB); g_rZonesPresented=g_rZonesVer; }
+   if(frontDirty)
+   {
+      if(RPlatResourceUpdate(g_engResFg,g_engFg,g_engW,g_engHB))
+         g_rTextsPresented=g_rTextsVer;
+      else uploadOk=false;
+   }
+   if(zonesDirty)
+   {
+      if(RPlatResourceUpdate(g_engResZg,g_engZg,g_engW,g_engHB))
+         g_rZonesPresented=g_rZonesVer;
+      else uploadOk=false;
+   }
+   if(!uploadOk)
+   {
+      g_engUploadRetryMs=GetTickCount();
+      g_engUploadFails++;
+      if(g_engUploadFails>=3)
+      {
+         REngineFail();
+      }
+      return false;
+   }
+   g_engUploadRetryMs=0; g_engUploadFails=0;
    // P-PERF-191: every buffer here was drawn with the CURRENT map, and all three
    // were re-anchored together, so the ride starts from zero (YOFFSET = the
    // first margin row).
    if(g_rPanDy!=0)
    {
-      RPlatLayerRide(g_engObjBg,g_engM);
-      RPlatLayerRide(g_engObjFg,g_engM);
-      RPlatLayerRide(g_engObjZg,g_engM);
+      const bool rideBg = RPlatLayerRide(g_engObjBg,g_engM);
+      const bool rideFg = RPlatLayerRide(g_engObjFg,g_engM);
+      const bool rideZg = RPlatLayerRide(g_engObjZg,g_engM);
+      if(!rideBg || !rideFg || !rideZg)
+      {
+         REngineFail();
+         return false;
+      }
       g_rPanDy=0;
    }
    g_rAnchorPmax=g_rMapPmax; g_rAnchorK=g_rMapK; g_rAnchorOk=true;
@@ -1046,7 +1132,7 @@ bool REnginePaint()
 bool REnginePaintNoRequest()
 {
    g_rSuppressRedraw=true;
-   const bool painted=REnginePaint();
+   const bool painted=REnginePaintChecked();
    g_rSuppressRedraw=false;
    return painted;
 }

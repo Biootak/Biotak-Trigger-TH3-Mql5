@@ -1584,6 +1584,10 @@ void UpdateAllTH3Objects() {
     
     // PERF: Use pattern store — avoids ObjectsTotal(OBJ_TREND) loop + multiple ObjectGet calls
     int patCount = TH3PatternStoreCount();
+#ifdef BIOTAK_RENDER_ENGINE
+    const bool updateFrameHeld = REnginePaintDeferred();
+    REngineDeferPaint(true);
+#endif
     // P-TH3-PERF-04 (2026-09-19): NOTHING TO REPAINT = NOTHING TO DO. The old
     // path walked an empty loop and still ended in ThrottledChartRedraw(), so a
     // settings press on a chart with no patterns paid a full chart repaint for
@@ -1595,7 +1599,17 @@ void UpdateAllTH3Objects() {
     // body renders the ladder and then calls this; asking again would pay five
     // more synchronous reads for a memo that already describes the live box.
     if(!TH3BaseLadderJustRendered()) TH3BaseLadderRender();
-    if(patCount <= 0) return;
+    if(patCount <= 0) {
+#ifdef BIOTAK_RENDER_ENGINE
+        REngineDeferPaint(false);
+        if(!updateFrameHeld && RBridgeActive() && !IsIndicatorHidden())
+        {
+            if(TH3LadderGestureLive() || TH3BaseLadderHandLive()) DragFrameRedrawBudgeted();
+            else                                                   REnginePaintChecked();
+        }
+#endif
+        return;
+    }
     for(int i = 0; i < patCount; i++) {
         string patName = g_th3Patterns.items[i].name;
         datetime tA = g_th3Patterns.items[i].A.time; double pA = g_th3Patterns.items[i].A.price;
@@ -1620,7 +1634,18 @@ void UpdateAllTH3Objects() {
     // verify pass) — a redraw rewrites families it touches, this covers what
     // happened between redraws. Guarded moves only, then the one repaint.
     RepositionABCDInfoLabels();
+#ifdef BIOTAK_RENDER_ENGINE
+    REngineDeferPaint(false);
+    const bool gestureFrame = (TH3LadderGestureLive() || TH3BaseLadderHandLive());
+    if(!updateFrameHeld && RBridgeActive() && !IsIndicatorHidden())
+    {
+        if(gestureFrame) DragFrameRedrawBudgeted();
+        else             REnginePaintChecked();
+    }
+    if(!updateFrameHeld && !gestureFrame) ThrottledChartRedraw();
+#else
     ThrottledChartRedraw();
+#endif
 }
 
 //+------------------------------------------------------------------+
@@ -4761,12 +4786,19 @@ void TH3BaseEditorOnDrag()
     _fS = CompatUsNow();
     // P-PERF-204: the four anchors this body just read ARE the render's input —
     // the ladder pass below buys no round trips of its own.
+#ifdef BIOTAK_RENDER_ENGINE
+    REngineDeferPaint(true);
+#endif
     TH3BaseLadderSeedAnchors(ta, tb, a, b);
     TH3BaseLadderRender();   // P-TH3-BAND-04: rungs follow the live anchors
     _fRung = CompatUsNow() - _fS;
     _fS = CompatUsNow();
     UpdateAllTH3Objects();
     _fUpd = CompatUsNow() - _fS;
+#ifdef BIOTAK_RENDER_ENGINE
+    REngineDeferPaint(false);
+    if(RBridgeActive() && !IsIndicatorHidden()) DragFrameRedrawBudgeted();
+#endif
     FocusLog("[BD] pts=" + IntegerToString(TH3PatternStoreCount()) +
              " box=" + DoubleToString(bpips, 1) +
              " lock=" + IntegerToString((int)(_fLock / 1000)) +

@@ -108,7 +108,7 @@ const bool g_hotProbeOn = false;
 // next measurement needs. So they read THIS flag: no file is ever opened, and
 // nothing per-event is printed. Temporary, in the same sense as every other
 // probe in this tree: fold it back into `g_hotProbeOn` when the owner is fixed.
-const bool g_usProbeOn = true;
+const bool g_usProbeOn = false;
 
 void FocusLog(const string line)
 {

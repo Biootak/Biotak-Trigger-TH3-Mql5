@@ -503,8 +503,7 @@ void OnChartEvent(const int id,
   // these two events. A tokened event is dropped here, before ANY handler
   // runs, exactly as if the terminal had not sent it. Full note:
   // MT5Compat\MQL5Compat.mqh, "THE PROGRAMMATIC OBJECT EVENT STORM".
-  if((id == CHARTEVENT_OBJECT_CREATE || id == CHARTEVENT_OBJECT_DELETE) &&
-     CompatConsumeObjEvent(id, sparam)) return;
+  if(CompatConsumeObjEvent(id, sparam)) return;
   // MT5-ONLY P-PERF-191 (2026-11-23) — THE CANVAS LAYERS' OWN PROPERTY WRITES
   // ARE NOT A GESTURE. MT5 reports CHARTEVENT_OBJECT_CHANGE for every
   // ObjectSetInteger/ObjectSetString this program makes on its own objects, and

@@ -20,6 +20,7 @@
 
 // The entry's render-engine build. The harness must price the SAME code.
 #define BIOTAK_RENDER_ENGINE
+#define BTRS_TEST_HOOKS
 
 // ---- EXACTLY the indicator's include chain, in the entry's order ----
 #include "..\Biotak\BuildConfig.mqh"
@@ -30,6 +31,9 @@
 
 #include "..\Biotak\Profiler.mqh"
 #include "..\Biotak\PropertiesAndInputs.mqh"
+// Test-only mutable mirror: MQL input variables cannot be reassigned.
+string g_stressObjectPrefix = inpObjectPrefix;
+#define inpObjectPrefix g_stressObjectPrefix
 #include "..\Biotak\ConstantsAndEnums.mqh"
 #include "..\Biotak\ProjectConstants.mqh"
 #include "..\Biotak\InputValidator.mqh"
@@ -87,6 +91,7 @@
 #include "..\Biotak\BiotakKit.mqh"
 #include "..\Biotak\BiotakMenu.mqh"
 #include "..\Biotak\BiotakPanels.mqh"
+#undef inpObjectPrefix
 
 // ---- BUDGETS. WARN = the live ledger's one-event budget; HANG = a frozen ----
 // ---- screen. One action over HANG is a defect, not a slow frame.        ----
@@ -96,6 +101,12 @@
 #define STRESS_OURS      300
 #define STRESS_MOVES     300
 #define STRESS_DONE_MARKER "TH5Stress.done"
+
+input int  STRESS_TICK_COUNT = 250;
+input bool STRESS_CALC_TICKS  = false;
+input bool STRESS_GUI_STORM  = false;
+#define STRESS_CONTROL_TICKS 50
+#define STRESS_CONTROL_GAP_MS 60
 
 int   g_stFail = 0;
 int   g_stWarn = 0;
@@ -154,8 +165,7 @@ void StDispatch(const int id, const long &lparam, const double &dparam, const st
 {
    // MT5-ONLY: the entry's two platform filters first (our own programmatic
    // object events and the double-release dedupe). The real event pays these.
-   if((id == CHARTEVENT_OBJECT_CREATE || id == CHARTEVENT_OBJECT_DELETE) &&
-      CompatConsumeObjEvent(id, sparam)) return;
+   if(CompatConsumeObjEvent(id, sparam)) return;
    if(CompatOneClickDedupe(id, sparam, ClickOwnedByUs(sparam))) return;
 
    bool wasInEvent = g_inChartEvent;
@@ -200,10 +210,78 @@ int PfxCount(const string pfx)
       if(StringFind(ObjectName(ChartID(), i), pfx) == 0) n++;
    return n;
 }
+void StressDeleteOwnedPrefix(const string prefix)
+{
+   int i = ObjectsTotal(ChartID(), -1, -1) - 1;
+   while(i >= 0)
+   {
+      const string nm = ObjectName(ChartID(), i);
+      if(StringFind(nm, prefix) == 0 && ObjectDelete(ChartID(), nm))
+      {
+         CacheRemoveObject(nm);
+         continue;
+      }
+      i--;
+   }
+}
+
 void SweepStress()
 {
    ObjectsDeleteAll(ChartID(), "THStress_", -1, -1);
-   ObjectsDeleteAll(ChartID(), "THLevels_Stress_", -1, -1);
+   ObjectsDeleteAll(ChartID(), "THLevels_Stress", -1, -1);
+}
+
+bool StressSnapshotDedicated(string &names[])
+{
+   const int total = ObjectsTotal(ChartID(), -1, -1);
+   const string canvasPfx = "BTRS_OBJ_" + IntegerToString((long)ChartID()) + "_";
+   ArrayResize(names, total);
+   for(int i = 0; i < total; i++)
+   {
+      names[i] = ObjectName(ChartID(), i);
+      if(names[i] != "" && StringFind(names[i], canvasPfx) != 0) return false;
+   }
+   return true;
+}
+
+bool StressNameExisted(const string nm, const string &names[])
+{
+   for(int i = 0; i < ArraySize(names); i++)
+      if(names[i] == nm) return true;
+   return false;
+}
+
+void StressDeleteNewObjects(const string &before[], const string preservePrefix)
+{
+   int i = ObjectsTotal(ChartID(), -1, -1) - 1;
+   while(i >= 0)
+   {
+      const string nm = ObjectName(ChartID(), i);
+      if(nm != "" && !StressNameExisted(nm, before) &&
+         (preservePrefix == "" || StringFind(nm, preservePrefix) != 0))
+      {
+         if(ObjectDelete(ChartID(), nm))
+         {
+            CacheRemoveObject(nm);
+            continue;
+         }
+      }
+      i--;
+   }
+}
+
+int StressCountNewObjects(const string &before[], const string preservePrefix)
+{
+   int count = 0;
+   const int total = ObjectsTotal(ChartID(), -1, -1);
+   for(int i = 0; i < total; i++)
+   {
+      const string nm = ObjectName(ChartID(), i);
+      if(nm != "" && !StressNameExisted(nm, before) &&
+         (preservePrefix == "" || StringFind(nm, preservePrefix) != 0))
+         count++;
+   }
+   return count;
 }
 
 //+------------------------------------------------------------------+
@@ -427,6 +505,11 @@ void STimerBody()
 //+------------------------------------------------------------------+
 void SBoxResize()
 {
+   if(ObjectFind(ChartID(), TH3_BASE_EDITOR) >= 0 || PfxCount(TH3_BXL_PREFIX) != 0)
+   {
+      StW("S10 box-resize SKIP: pre-existing base editor/ladder was not touched");
+      return;
+   }
    double pp = GetCachedPipSize(); if(!(pp > 0.0)) pp = Point;
    datetime tA = iTime(_Symbol, _Period, 20), tB = iTime(_Symbol, _Period, 0);
    double cc = iClose(_Symbol, _Period, 0);
@@ -469,6 +552,489 @@ void SHistoryPath()
 }
 
 //+------------------------------------------------------------------+
+void SCalculatedTicks()
+{
+   if(!STRESS_CALC_TICKS)
+   {
+      StW("S12 calc-ticks SKIP: disabled (enable only on a dedicated empty chart)");
+      return;
+   }
+   if(STRESS_TICK_COUNT <= 0 || Bars < 60)
+   {
+      StW("S12 calc-ticks SKIP: count=" + IntegerToString(STRESS_TICK_COUNT) +
+          " bars=" + IntegerToString(Bars));
+      return;
+   }
+
+   string before[];
+   if(!StressSnapshotDedicated(before))
+   {
+      StW("S12 calc-ticks SKIP: chart is not dedicated; live objects were not touched");
+      return;
+   }
+
+   const int rates = Bars;
+   MqlRates raw[];
+   ArraySetAsSeries(raw, true);
+   const int copied = CopyRates(_Symbol, _Period, 0, rates, raw);
+   if(copied < rates)
+   {
+      StW("S12 calc-ticks SKIP: CopyRates returned " + IntegerToString(copied) +
+          " of " + IntegerToString(rates) + " bars");
+      return;
+   }
+
+   datetime time[];
+   double open[], high[], low[], close[];
+   long tick_volume[], volume[];
+   int spread[];
+   ArrayResize(time, rates); ArrayResize(open, rates); ArrayResize(high, rates);
+   ArrayResize(low, rates); ArrayResize(close, rates); ArrayResize(tick_volume, rates);
+   ArrayResize(volume, rates); ArrayResize(spread, rates);
+   for(int i = 0; i < rates; i++)
+   {
+      const int j = rates - 1 - i;
+      time[i] = raw[j].time; open[i] = raw[j].open; high[i] = raw[j].high;
+      low[i] = raw[j].low; close[i] = raw[j].close;
+      tick_volume[i] = raw[j].tick_volume; volume[i] = raw[j].real_volume;
+      spread[i] = raw[j].spread;
+   }
+   ArraySetAsSeries(time, false); ArraySetAsSeries(open, false);
+   ArraySetAsSeries(high, false); ArraySetAsSeries(low, false);
+   ArraySetAsSeries(close, false); ArraySetAsSeries(tick_volume, false);
+   ArraySetAsSeries(volume, false); ArraySetAsSeries(spread, false);
+
+   const string savedPrefix = g_stressObjectPrefix;
+   const string calcPrefix = "THLevels_StressCalc_" + IntegerToString((long)GetTickCount()) + "_";
+   g_stressObjectPrefix = calcPrefix;
+   const bool savedInitialized = g_initialized;
+   const bool savedRedraw = g_redrawTHLevelsNeeded;
+   const bool savedForceClear = g_forceClearOnNextDraw;
+   g_initialized = true;
+   g_redrawTHLevelsNeeded = true;
+   g_forceClearOnNextDraw = true;
+   g_btrsCalcThrottleSkips = 0;
+
+   const double baseClose = close[rates - 1];
+   int prev = 0, bad = 0;
+   double worst = 0.0, first = -1.0;
+   double controlTotal = 0.0, stormTotal = 0.0;
+   int controlExpectedSkips = 0, stormExpectedSkips = 0;
+   int controlActualSkips = 0, stormActualSkips = 0;
+   int controlSub1Ms = 0, stormSub1Ms = 0;
+   uint lastCallMs = 0;
+
+   for(int phase = 0; phase < 2; phase++)
+   {
+      if(phase == 1)
+      {
+         g_initialized = true;
+         g_redrawTHLevelsNeeded = false;
+         g_forceClearOnNextDraw = false;
+         g_btrsCalcThrottleSkips = 0;
+      }
+      const int count = (phase == 0) ? MathMin(STRESS_TICK_COUNT, STRESS_CONTROL_TICKS)
+                                     : STRESS_TICK_COUNT;
+      for(int i = 0; i < count; i++)
+      {
+         if(phase == 0) Sleep(STRESS_CONTROL_GAP_MS);
+         close[rates - 1] = baseClose + ((i % 17) - 8) * _Point * 0.25;
+         const uint callMs = GetTickCount();
+         const bool expectedSkip = (lastCallMs != 0 && callMs - lastCallMs < 50);
+         const ulong skipsBefore = g_btrsCalcThrottleSkips;
+         StBegin();
+         CompatRefreshChartData(rates,
+                                close[rates - 1], high[rates - 1], low[rates - 1],
+                                time[rates - 1], open[rates - 1]);
+         const int calc = OnCalculateHandler(rates, prev, time, open, high, low, close,
+                                             tick_volume, volume, spread);
+         RefreshKitOnBar();
+         const double ms = StEnd();
+         const int actualSkip = (int)(g_btrsCalcThrottleSkips - skipsBefore);
+         if(phase == 0)
+         {
+            controlTotal += ms;
+            if(expectedSkip) controlExpectedSkips++;
+            controlActualSkips += actualSkip;
+            if(ms < 1.0) controlSub1Ms++;
+         }
+         else
+         {
+            stormTotal += ms;
+            if(expectedSkip) stormExpectedSkips++;
+            stormActualSkips += actualSkip;
+            if(ms < 1.0) stormSub1Ms++;
+         }
+         if(ms > worst) worst = ms;
+         if(first < 0.0) first = ms;
+         if(calc < 0) bad++;
+         prev = rates - 1;
+         lastCallMs = callMs;
+      }
+   }
+
+   close[rates - 1] = baseClose;
+   g_initialized = savedInitialized;
+   g_redrawTHLevelsNeeded = savedRedraw;
+   g_forceClearOnNextDraw = savedForceClear;
+   StressDeleteOwnedPrefix(calcPrefix);
+   g_stressObjectPrefix = savedPrefix;
+   const int left = StressCountNewObjects(before, "BTRS_OBJ_");
+   const int controlN = MathMin(STRESS_TICK_COUNT, STRESS_CONTROL_TICKS);
+   const double controlAvg = controlTotal / controlN;
+   const double stormAvg = stormTotal / STRESS_TICK_COUNT;
+   const string throttle = (stormActualSkips > 0) ? "exercised" : "INCONCLUSIVE";
+   StW("S12 calc-ticks n=" + IntegerToString(STRESS_TICK_COUNT) +
+       " bars=" + IntegerToString(rates) + " first_ms=" + DoubleToString(first, 2) +
+       " worst_ms=" + DoubleToString(worst, 2) + " control_avg_ms=" + DoubleToString(controlAvg, 3) +
+       " storm_avg_ms=" + DoubleToString(stormAvg, 3) +
+       " control_expected_skips=" + IntegerToString(controlExpectedSkips) +
+       " storm_expected_skips=" + IntegerToString(stormExpectedSkips) +
+       " control_actual_skips=" + IntegerToString(controlActualSkips) +
+       " storm_actual_skips=" + IntegerToString(stormActualSkips) +
+       " control_sub1ms=" + IntegerToString(controlSub1Ms) +
+       " storm_sub1ms=" + IntegerToString(stormSub1Ms) +
+       " bad=" + IntegerToString(bad) + " left=" + IntegerToString(left) +
+       " throttle=" + throttle);
+   if(bad > 0) { g_stFail += bad; StW("S12 verdict=FAIL OnCalculateHandler returned a negative count"); }
+   else if(left > 0) { g_stFail++; StW("S12 verdict=FAIL test-owned objects survived cleanup"); }
+   else if(worst >= STRESS_HANG_MS) { g_stFail++; StW("S12 verdict=HANG calculated-tick path crossed 2000 ms"); }
+   else if(worst >= STRESS_WARN_MS) { g_stWarn++; StW("S12 verdict=SLOW calculated-tick path crossed 40 ms"); }
+   else if(stormActualSkips == 0) StW("S12 verdict=INCONCLUSIVE actual throttle early-return not observed");
+   else StW("S12 verdict=OK throttle=exercised actual_skips=" + IntegerToString(stormActualSkips));
+}
+
+//+------------------------------------------------------------------+
+void SGuiStorm()
+{
+   if(!STRESS_GUI_STORM)
+   {
+      StW("S13 gui-storm SKIP: disabled");
+      return;
+   }
+   if(s_dsOpen || g_PnlOpen >= 0)
+   {
+      StW("S13 gui-storm SKIP: a live strip or settings panel is open");
+      return;
+   }
+   string before[];
+   if(!StressSnapshotDedicated(before))
+   {
+      StW("S13 gui-storm SKIP: chart is not dedicated; live objects were not touched");
+      return;
+   }
+
+   const int cw = (int)ChartGetInteger(0, CHART_WIDTH_IN_PIXELS, 0);
+   const int ch = (int)ChartGetInteger(0, CHART_HEIGHT_IN_PIXELS, 0);
+   int events = 0;
+   double worst = 0.0, total = 0.0;
+   for(int i = 0; i < STRESS_MOVES; i++)
+   {
+      const long key = (i % 2 == 0 ? 16 : 0);
+      const long x = (i * 37 + 11) % MathMax(cw, 1);
+      const long y = (i * 53 + 17) % MathMax(ch, 1);
+      const double dy = (double)y;
+      StBegin();
+      StDispatch(CHARTEVENT_KEYDOWN, key, 0.0, ""); events++;
+      if(key != 0) { StDispatch(CHARTEVENT_KEYUP, key, 0.0, ""); events++; }
+      StDispatch(CHARTEVENT_MOUSE_MOVE, x, dy, "1"); events++;
+      const double ms = StEnd();
+      total += ms;
+      if(ms > worst) worst = ms;
+   }
+   const long rx = cw / 2, ry = ch / 2;
+   const double dry = (double)ry;
+   StBegin();
+   StDispatch(CHARTEVENT_MOUSE_MOVE, rx, dry, "0"); events++;
+   const double release = StEnd();
+   if(release > worst) worst = release;
+   total += release;
+   PnlCloseAll();
+   if(g_PalOpen) PalClose();
+   if(s_dsOpen) DrawStripClose();
+   CoopPump();
+   UISyncDrain();
+   const int left = StressCountNewObjects(before, "BTRS_OBJ_");
+   if(left > 0) { g_stFail++; StW("S13 gui-storm FAIL: " + IntegerToString(left) + " non-test objects remain; they were not deleted"); }
+   StReport("S13 gui-storm", events, worst, total, "left=" + IntegerToString(left));
+}
+
+//+------------------------------------------------------------------+
+void SRendererFaults()
+{
+#ifdef BTRS_TEST_HOOKS
+   if(!RBridgeActive())
+   {
+      StW("S14 renderer-faults SKIP: canvas is not active");
+      return;
+   }
+   if(ObjectFind(ChartID(), TH3_BASE_EDITOR) >= 0 || PfxCount(TH3_BXL_PREFIX) != 0)
+   {
+      StW("S14 renderer-faults SKIP: base editor/ladder is not isolated");
+      return;
+   }
+   string before[];
+   if(!StressSnapshotDedicated(before))
+   {
+      StW("S14 renderer-faults SKIP: chart is not dedicated; live objects were not touched");
+      return;
+   }
+   int failures = 0;
+   REngineDeferPaint(false);
+   REngineDeferPaint(true);
+   REngineDeferPaint(true);
+   REngineResize();
+   if(!REnginePaintDeferred()) failures++;
+   REngineDeferPaint(false);
+   if(!REnginePaintDeferred()) failures++;
+   REngineDeferPaint(false);
+   if(REnginePaintDeferred()) failures++;
+   RBridgePump(false, true, true);
+
+   double pp = GetCachedPipSize(); if(!(pp > 0.0)) pp = _Point;
+   const datetime tA = iTime(_Symbol, _Period, 20), tB = iTime(_Symbol, _Period, 0);
+   const double cc = iClose(_Symbol, _Period, 0);
+   if(tA <= 0 || tB <= 0 || !(cc > 0.0) || !(pp > 0.0))
+   {
+      failures++;
+   }
+   else
+   {
+      const datetime tC = tB, tD = tA;
+      const string fbName = "ABCD_Pattern_BTRSFB" + IntegerToString((long)GetTickCount());
+      TH3Pattern fbPattern;
+      if(!TH3PatternBuild(fbName, tA, cc + 8.0 * pp, tB, cc + 2.0 * pp,
+                          tC, cc - 8.0 * pp, tD, cc - 2.0 * pp, fbPattern))
+         failures++;
+      else if(!TH3PatternStoreAdd(fbPattern))
+         failures++;
+      else
+      {
+         UpdateAllTH3Objects();
+         if(ObjectFind(ChartID(), fbName + "_Line_AB") < 0) failures++;
+
+         TH3BaseEditorShow(tA, cc + 10.0 * pp, tB, cc - 10.0 * pp);
+         TH3BaseLadderRender();
+         if(!s_blCanvas || ObjectFind(ChartID(), TH3_BXL_PREFIX + "Z_U1") >= 0) failures++;
+
+         g_heavyFramePending = false;
+         s_coopOwed[COOP_JOB_HEAVY_FRAME] = false;
+         g_rplatFailUpload = true;
+         g_engUploadRetryMs = 0;
+         g_engUploadFails = 0;
+         for(int failPass = 0; failPass < 3; failPass++)
+         {
+            TH3BaseEditorShow(tA, cc + (10.0 + failPass) * pp,
+                              tB, cc - (10.0 + failPass) * pp);
+            if(failPass > 0) g_engUploadRetryMs = (int)(GetTickCount() - REngineUploadRetryMs);
+            g_rUnderPresented = -1;
+            g_rSceneVer++;
+            TH3BaseLadderRender();
+         }
+         g_rplatFailUpload = false;
+         if(s_blCanvas || !TH3BaseLadderNativeReady() ||
+            ObjectFind(ChartID(), TH3_BXL_PREFIX + "Z_U1") < 0) failures++;
+         if(g_engReady || g_rEngineLive || PfxCount("BTRS_OBJ_") != 0) failures++;
+         if(RBridgeActive() || g_rbrArmed || g_engBridgeMasks) failures++;
+         if(!g_forceClearOnNextDraw || !g_redrawTHLevelsNeeded) failures++;
+         if(!g_heavyFramePending || !CoopOwes(COOP_JOB_HEAVY_FRAME)) failures++;
+         if(!g_rendererFallbackPending || g_heavyFrameWhy != "renderer-fallback") failures++;
+         if(ArraySize(g_rbrLines) != 0 || ArraySize(g_rbrTexts) != 0 ||
+            ArraySize(g_rbrZones) != 0 || ArraySize(g_rbrPatSegs) != 0 ||
+            ArraySize(g_rbrPatTexts) != 0 || ArraySize(g_rbrPatBands) != 0 ||
+            ArraySize(g_rbrPatDots) != 0) failures++;
+
+         ScheduleHeavyFrame("generic-after-fallback");
+         if(!g_rendererFallbackPending || g_heavyFrameWhy != "renderer-fallback") failures++;
+
+         TH3BaseLadderSweep();
+         g_btrsFailBaseNativeCreate = true;
+         TH3BaseLadderRender();
+         g_btrsBypassSeedHold = true;
+         CoopPump();
+         if(!g_heavyFramePending || !CoopOwes(COOP_JOB_HEAVY_FRAME) ||
+            !g_rendererFallbackPending || TH3BaseLadderNativeReady()) failures++;
+         g_btrsFailBaseNativeCreate = false;
+         for(int drain = 0; drain < 8 &&
+             (g_heavyFramePending || CoopOwes(COOP_JOB_HEAVY_FRAME)); drain++)
+            CoopPump();
+         g_btrsBypassSeedHold = false;
+         if(g_heavyFramePending || CoopOwes(COOP_JOB_HEAVY_FRAME) ||
+            g_rendererFallbackPending) failures++;
+         if(ObjectFind(ChartID(), fbName + "_Line_AB") < 0 ||
+            !TH3BaseLadderNativeReady() ||
+            ObjectFind(ChartID(), TH3_BXL_PREFIX + "Z_U1") < 0) failures++;
+
+         TH3PatternStoreRemove(fbName);
+         for(int cleanup = ObjectsTotal(ChartID(), -1, -1) - 1; cleanup >= 0; cleanup--)
+         {
+            const string objName = ObjectName(ChartID(), cleanup, -1, -1);
+            if(StringFind(objName, fbName) == 0) ObjectDelete(ChartID(), objName);
+         }
+         TH3BaseLadderSweep();
+         ObjectDelete(ChartID(), TH3_BASE_EDITOR);
+         StressDeleteNewObjects(before, "BTRS_OBJ_");
+      }
+   }
+
+   g_rplatFailUpload = false;
+   g_rEngineLive = true;
+   RBridgeInit();
+   if(!RBridgeActive()) failures++;
+
+   const bool savedBridgeMasks = g_engBridgeMasks;
+   g_engBridgeMasks = false;
+   g_engMaskDirty = true;
+   g_rUnderPresented = -1;
+   g_rSceneVer++;
+   if(!REnginePaintNoRequest() || g_rUnderPresented != g_rSceneVer) failures++;
+   g_engBridgeMasks = savedBridgeMasks;
+   g_engMaskDirty = true;
+   g_rUnderPresented = -1;
+   if(REnginePaintNoRequest() || g_rUnderPresented == g_rSceneVer) failures++;
+   RBridgePump(false, true, true);
+   if(g_engMaskDirty || g_rUnderPresented != g_rSceneVer) failures++;
+
+   if(tA > 0 && tB > 0 && cc > 0.0 && pp > 0.0)
+   {
+      TH3BaseEditorShow(tA, cc + 10.0 * pp, tB, cc - 10.0 * pp);
+      TH3BaseLadderHandTouch();
+      REngineDeferPaint(true);
+      TH3BaseLadderRender();
+      if(!REnginePaintDeferred()) failures++;
+      REngineDeferPaint(false);
+      if(REnginePaintDeferred()) failures++;
+      if(!ObjectCreate(ChartID(), TH3_BXL_PREFIX + "Z_U1", OBJ_RECTANGLE, 0, tA, cc + 9.0 * pp, tB, cc + 11.0 * pp))
+         failures++;
+      else
+      {
+         s_blLive = false;
+         TH3BaseLadderRender();
+         if(!s_blCanvas) failures++;
+         const bool savedHidden = g_isHiddenCached;
+         const uint savedHiddenMs = g_isHiddenCacheTime;
+         g_isHiddenCached = true;
+         g_isHiddenCacheTime = GetTickCount();
+         TH3BaseLadderCanvasInvalidate();
+         if(ObjectGetInteger(ChartID(), TH3_BXL_PREFIX + "Z_U1", OBJPROP_TIMEFRAMES) != OBJ_NO_PERIODS)
+            failures++;
+         g_isHiddenCached = savedHidden;
+         g_isHiddenCacheTime = savedHiddenMs;
+         TH3BaseLadderRender();
+         if(!TH3BaseLadderNativeReady() ||
+            ObjectGetInteger(ChartID(), TH3_BXL_PREFIX + "Z_U1", OBJPROP_TIMEFRAMES) != OBJ_ALL_PERIODS)
+            failures++;
+      }
+      TH3BaseLadderSweep();
+      ObjectDelete(ChartID(), TH3_BASE_EDITOR);
+   }
+   else failures++;
+
+   REngineShutdown();
+   g_rplatFailResource = true;
+   if(REngineResize() || g_engReady || g_rEngineLive) failures++;
+   if(PfxCount("BTRS_OBJ_") != 0) failures++;
+   g_rplatFailResource = false;
+   if(!REngineResize() || !g_engReady) failures++;
+
+   REngineShutdown();
+   g_rplatFailLayerCreate = 2;
+   if(REngineResize() || g_engReady || g_rEngineLive) failures++;
+   if(PfxCount("BTRS_OBJ_") != 0) failures++;
+   g_rplatFailLayerCreate = 0;
+   if(!REngineResize() || !g_engReady) failures++;
+
+   g_rEngineLive = true;
+   RBridgeInit();
+   if(!RBridgeActive()) failures++;
+   const bool savedPatBands = g_rDrawPatBands;
+   g_rDrawPatBands = false;
+   RBridgePump(false, false, false);
+   if(ObjectGetInteger(ChartID(), g_engObjBg, OBJPROP_TIMEFRAMES) != OBJ_NO_PERIODS ||
+      ObjectGetInteger(ChartID(), g_engObjZg, OBJPROP_TIMEFRAMES) != OBJ_NO_PERIODS) failures++;
+   g_rSceneVer++;
+   REngineResize();
+   if(!g_engMaskDirty || REnginePaintNoRequest() || g_rUnderPresented == g_rSceneVer) failures++;
+   RBridgePump(false, false, false);
+   if(ObjectGetInteger(ChartID(), g_engObjBg, OBJPROP_TIMEFRAMES) != OBJ_NO_PERIODS ||
+      ObjectGetInteger(ChartID(), g_engObjZg, OBJPROP_TIMEFRAMES) != OBJ_NO_PERIODS ||
+      g_engMaskDirty || g_rUnderPresented != g_rSceneVer) failures++;
+   g_rplatFailLayerWrite = true;
+   g_engMaskDirty = true;
+   RBridgePump(false, false, false);
+   if(!g_engMaskDirty || g_rUnderPresented == g_rSceneVer) failures++;
+   g_rplatFailLayerWrite = false;
+   RBridgePump(false, false, false);
+   if(g_engMaskDirty || g_rUnderPresented != g_rSceneVer) failures++;
+   g_rSceneVer++;
+   if(!REnginePaintNoRequest() || g_rUnderPresented != g_rSceneVer) failures++;
+   g_rSceneVer++;
+   if(!REnginePaintNoRequest() || g_rUnderPresented != g_rSceneVer) failures++;
+   g_rDrawPatBands = savedPatBands;
+   RBridgePump(false, true, true);
+
+   ObjectDelete(ChartID(), g_engObjFg);
+   g_engLayerProbeMs = 0;
+   if(REngineEnsure() || g_rEngineLive || g_engReady) failures++;
+   g_rEngineLive = true;
+   RBridgeInit();
+   if(!RBridgeActive()) failures++;
+
+   if(tA > 0 && tB > 0 && cc > 0.0 && pp > 0.0)
+   {
+      const int savedPathMode = s_pathBandMode;
+      const bool savedPathArmed = s_pathArmed;
+      const datetime savedPathAnchorT = s_pathAnchorT;
+      const double savedPathAnchorP = s_pathAnchorP;
+      const datetime savedPathCursorT = s_pathCursorT;
+      const double savedPathCursorP = s_pathCursorP;
+      const bool savedPathCursorOk = s_pathCursorOk;
+      s_pathBandMode = 1;
+      s_pathArmed = true;
+      s_pathAnchorT = tA;
+      s_pathAnchorP = cc + 5.0 * pp;
+      s_pathPrevLive = false;
+      g_rplatFailUpload = true;
+      g_engUploadRetryMs = 0;
+      g_engUploadFails = 0;
+      for(int failPass = 0; failPass < 3; failPass++)
+      {
+         if(failPass > 0) g_engUploadRetryMs = (int)(GetTickCount() - REngineUploadRetryMs);
+         PathPreviewMove(tB, cc - (1.0 + failPass) * pp);
+      }
+      g_rplatFailUpload = false;
+      if(s_pathBandMode != 2 || !s_pathPrevLive || ObjectFind(ChartID(), PathPreviewName()) < 0)
+         failures++;
+      PathSessionClear();
+      s_pathBandMode = savedPathMode;
+      s_pathArmed = savedPathArmed;
+      s_pathAnchorT = savedPathAnchorT;
+      s_pathAnchorP = savedPathAnchorP;
+      s_pathCursorT = savedPathCursorT;
+      s_pathCursorP = savedPathCursorP;
+      s_pathCursorOk = savedPathCursorOk;
+      g_btrsBypassSeedHold = true;
+      for(int drain = 0; drain < 8 &&
+          (g_heavyFramePending || CoopOwes(COOP_JOB_HEAVY_FRAME)); drain++)
+         CoopPump();
+      g_btrsBypassSeedHold = false;
+      if(g_rendererFallbackPending) failures++;
+   }
+   else failures++;
+
+   g_rEngineLive = true;
+   RBridgeInit();
+   if(!RBridgeActive()) failures++;
+   RBridgePump(false, true, true);
+   StressDeleteNewObjects(before, "BTRS_OBJ_");
+
+   StW("S14 renderer-faults failures=" + IntegerToString(failures) +
+       " verdict=" + (failures == 0 ? "OK" : "FAIL"));
+   if(failures > 0) g_stFail += failures;
+#endif
+}
+
+//+------------------------------------------------------------------+
 // MT5-ONLY: a script launched from [StartUp] runs on a FRESH chart before the
 // terminal has finished syncing that symbol's history. MT4 filled Bars[] before
 // OnInit; MT5 does not. Force a sync and wait, bounded, instead of skipping a
@@ -500,10 +1066,17 @@ void OnStart()
       StW(why); StDone(why); return;
    }
    g_UI.btnPrefix = "BiotakMenuV2_" + IntegerToString(ChartID()) + "_";
+   if(STRESS_CALC_TICKS && ObjectsTotal(ChartID(), -1, -1) != 0)
+   {
+      const string why = "SKIP: calculated-tick stress requires a dedicated empty chart";
+      StW(why); StDone(why); return;
+   }
+   RBridgeInit();
    StW("begin bars=" + IntegerToString(Bars) + " tf=" + IntegerToString(_Period) +
        " objs=" + IntegerToString(ObjectsTotal(ChartID(), -1, -1)) +
-       " prefix=" + inpObjectPrefix);
+       " prefix=" + inpObjectPrefix + " canvas=" + IntegerToString(RBridgeActive() ? 1 : 0));
 
+   SCalculatedTicks();
    SCreate();
    SCreateStorm();
    SCopyStorm();
@@ -515,9 +1088,12 @@ void OnStart()
    STimerBody();
    SBoxResize();
    SHistoryPath();
+   SGuiStorm();
+   SRendererFaults();
+   RBridgeShutdown();
 
    ChartRedraw();
-   int left = PfxCount("THStress_") + PfxCount("THLevels_Stress_");
+   int left = PfxCount("THStress_") + PfxCount("THLevels_Stress");
    StW("RESULT fail=" + IntegerToString(g_stFail) + " slow=" + IntegerToString(g_stWarn) +
        " left=" + IntegerToString(left) +
        " objs=" + IntegerToString(ObjectsTotal(ChartID(), -1, -1)));

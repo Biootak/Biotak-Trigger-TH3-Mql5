@@ -44,39 +44,66 @@ long RPlatTimeAxisStamp()
 string RPlatResName(const string tag) { return "BTRS_"+IntegerToString((long)ChartID())+"_"+tag; }
 string RPlatObjName(const string tag) { return "BTRS_OBJ_"+IntegerToString((long)ChartID())+"_"+tag; }
 
+#ifdef BTRS_TEST_HOOKS
+bool g_rplatFailResource=false;
+bool g_rplatFailUpload=false;
+bool g_rplatFailLayerWrite=false;
+int  g_rplatFailLayerCreate=0;
+#endif
+
 bool RPlatResourceCreate(const string resName,const uint &px[],int w,int h)
 {
+#ifdef BTRS_TEST_HOOKS
+   if(g_rplatFailResource) return false;
+#endif
    return ResourceCreate("::"+resName,px,(uint)w,(uint)h,0,0,(uint)w,COLOR_FORMAT_ARGB_NORMALIZE);
+}
+bool RPlatResourceUpdate(const string resName,const uint &px[],int w,int h)
+{
+#ifdef BTRS_TEST_HOOKS
+   if(g_rplatFailUpload) return false;
+#endif
+   return RPlatResourceCreate(resName,px,w,h);
 }
 void RPlatResourceFree(const string resName){ ResourceFree("::"+resName); }
 
 bool RPlatLayerCreate(const string objName,const string resName,int x,int y,int w,int h,bool back,int zorder=0)
 {
+#ifdef BTRS_TEST_HOOKS
+   if(g_rplatFailLayerCreate>0) { g_rplatFailLayerCreate--; return false; }
+#endif
    if(ObjectFind(0,objName)>=0) ObjectDelete(0,objName);
    if(!ObjectCreate(0,objName,OBJ_BITMAP_LABEL,0,0,0)) return false;
-   ObjectSetInteger(0,objName,OBJPROP_CORNER,CORNER_LEFT_UPPER);
-   ObjectSetInteger(0,objName,OBJPROP_XDISTANCE,x);
-   ObjectSetInteger(0,objName,OBJPROP_YDISTANCE,y);
-   ObjectSetInteger(0,objName,OBJPROP_XSIZE,w);
-   ObjectSetInteger(0,objName,OBJPROP_YSIZE,h);
-   ObjectSetInteger(0,objName,OBJPROP_BACK,(long)(back?1:0));
-   ObjectSetInteger(0,objName,OBJPROP_ZORDER,zorder);
-   ObjectSetInteger(0,objName,OBJPROP_SELECTABLE,0);
-   ObjectSetInteger(0,objName,OBJPROP_HIDDEN,1);
-   ObjectSetString(0,objName,OBJPROP_BMPFILE,"::"+resName);
+   if(!ObjectSetInteger(0,objName,OBJPROP_CORNER,CORNER_LEFT_UPPER) ||
+      !ObjectSetInteger(0,objName,OBJPROP_XDISTANCE,x) ||
+      !ObjectSetInteger(0,objName,OBJPROP_YDISTANCE,y) ||
+      !ObjectSetInteger(0,objName,OBJPROP_XSIZE,w) ||
+      !ObjectSetInteger(0,objName,OBJPROP_YSIZE,h) ||
+      !ObjectSetInteger(0,objName,OBJPROP_BACK,(long)(back?1:0)) ||
+      !ObjectSetInteger(0,objName,OBJPROP_ZORDER,zorder) ||
+      !ObjectSetInteger(0,objName,OBJPROP_SELECTABLE,0) ||
+      !ObjectSetInteger(0,objName,OBJPROP_HIDDEN,1) ||
+      !ObjectSetString(0,objName,OBJPROP_BMPFILE,"::"+resName))
+   {
+      ObjectDelete(0,objName);
+      return false;
+   }
    return true;
 }
 // The one bulk show/hide of a whole canvas layer (the L switch and the hide-all
 // state own the layers wholesale; per-element visibility stays in the scene).
-void RPlatLayerTimeframes(const string objName,const bool show)
+bool RPlatLayerTimeframes(const string objName,const bool show)
 {
-   ObjectSetInteger(0,objName,OBJPROP_TIMEFRAMES,show?OBJ_ALL_PERIODS:OBJ_NO_PERIODS);
+#ifdef BTRS_TEST_HOOKS
+   if(g_rplatFailLayerWrite) return false;
+#endif
+   return ObjectSetInteger(0,objName,OBJPROP_TIMEFRAMES,show?OBJ_ALL_PERIODS:OBJ_NO_PERIODS);
 }
-void RPlatLayerRefresh(const string objName,const string resName,int w,int h)
+bool RPlatLayerRefresh(const string objName,const string resName,int w,int h)
 {
-   ObjectSetInteger(0,objName,OBJPROP_XSIZE,w);
-   ObjectSetInteger(0,objName,OBJPROP_YSIZE,h);
-   ObjectSetString(0,objName,OBJPROP_BMPFILE,"::"+resName);
+   return ObjectSetInteger(0,objName,OBJPROP_XSIZE,w) &&
+          ObjectSetInteger(0,objName,OBJPROP_YSIZE,h) &&
+          ObjectSetString(0,objName,OBJPROP_BMPFILE,"::"+resName);
 }
 // P-PERF-191: a pan step is ONE property write per layer — the resource is
 // unchanged, so the terminal blits it from where it already holds it.
@@ -89,9 +116,12 @@ void RPlatLayerRefresh(const string objName,const string resName,int w,int h)
 // and this selects which `h` rows of the resource it shows. The margin can
 // never escape the plot area by construction, on either platform's clipping
 // rules, and the ride is still one integer per layer.
-void RPlatLayerRide(const string objName,const int yOffset)
+bool RPlatLayerRide(const string objName,const int yOffset)
 {
-   ObjectSetInteger(0,objName,OBJPROP_YOFFSET,yOffset);
+#ifdef BTRS_TEST_HOOKS
+   if(g_rplatFailLayerWrite) return false;
+#endif
+   return ObjectSetInteger(0,objName,OBJPROP_YOFFSET,yOffset);
 }
 void RPlatLayerDelete(const string objName)
 {

@@ -84,6 +84,9 @@ static double    s_blP1 = 0.0, s_blP2 = 0.0;
 static datetime  s_blTL = 0, s_blTR = 0;        // the span it drew
 static string    s_blInk = "";                  // the ink/rows half of the memo
 static bool      s_blBand[2 * TH3_BXL_SIDE + 1];   // per k + SIDE: the band exists
+#ifdef BTRS_TEST_HOOKS
+bool g_btrsFailBaseNativeCreate = false;
+#endif
 
 //--- the captions are functions of the HEIGHT alone ----------------------
 static bool      s_blTextsOk = false;
@@ -138,6 +141,7 @@ void RBridgePatternText(const string name,const long t,const double price,
 void RBridgePatternCommit(const string base);
 void RBridgePatternDropBase(const string base);
 static bool s_blCanvas = false;   // the canvas owns this family's picture right now
+static bool s_blObjectsMasked = false;
 #endif
 
 //+------------------------------------------------------------------+
@@ -213,6 +217,28 @@ void TH3BaseLadderObjectsMask(const bool visible)
       if(StringFind(nm, TH3_BXL_PREFIX) == 0)
          ObjectSetInteger(0, nm, OBJPROP_TIMEFRAMES, tf);
    }
+   s_blObjectsMasked = !visible;
+}
+
+void TH3BaseLadderCanvasInvalidate()
+{
+   if(s_blCanvas && !IsIndicatorHidden()) TH3BaseLadderObjectsMask(true);
+   s_blCanvas=false;
+   s_blLive=false;
+   s_blInk="";
+   s_blPassMs=0;
+}
+
+bool TH3BaseLadderNativeReady()
+{
+   if(s_blCanvas || !s_blLive || ObjectFind(0, TH3_BXL_RUNG) < 0) return false;
+   if(g_showTH3BaseLabel && ObjectFind(0, TH3_BXL_CAP) < 0) return false;
+   for(int i = 0; i <= 2 * TH3_BXL_SIDE; i++)
+      if(s_blBand[i] && ObjectFind(0, TH3_BXL_PREFIX + "Z_" +
+         (i - TH3_BXL_SIDE < 0 ? "D" : "U") +
+         IntegerToString(i - TH3_BXL_SIDE < 0 ? TH3_BXL_SIDE - i : i - TH3_BXL_SIDE)) < 0)
+         return false;
+   return true;
 }
 
 // One band painted the way CreateZone would have painted it: the same
@@ -249,6 +275,7 @@ void TH3BaseLadderSweep()
 #ifdef BIOTAK_RENDER_ENGINE
    RBridgePatternDropBase(TH3_BXL_CANVAS_BASE);   // the canvas twin of this sweep
    s_blCanvas = false;
+   s_blObjectsMasked = false;
 #endif
    for(int i = 0; i <= 2 * TH3_BXL_SIDE; i++) s_blBand[i] = false;
    s_blLive     = false;
@@ -450,7 +477,9 @@ void TH3BaseLadderRender()
    {
       if(!s_blCanvas) { TH3BaseLadderObjectsMask(false); s_blCanvas = true; }
       const bool gestureFrame = (TH3LadderGestureLive() || TH3BaseLadderHandLive());
-      if(gestureFrame) REngineDeferPaint(true);
+      const bool paintHeld = REnginePaintDeferred();
+      const bool ownGestureDeferral = (gestureFrame && !paintHeld);
+      if(ownGestureDeferral) REngineDeferPaint(true);
       RBridgePatternBegin(TH3_BXL_CANVAS_BASE);   // clear seen for this pass
       const bool bandEdge = (inpTH3ZoneStyle != TH3_ZONE_BOX_FILLED);
       for(int k = -TH3_BXL_SIDE; k <= TH3_BXL_SIDE; k++)
@@ -494,16 +523,23 @@ void TH3BaseLadderRender()
                             StringFormat("P=%.1fp  S=%.1fp", box / pip, step / pip),
                             lineInk, 8, (int)(TA_LEFT|TA_BOTTOM), 0, "Arial", true);
       RBridgePatternCommit(TH3_BXL_CANVAS_BASE);   // one diff-commit of the latest scene
-      if(gestureFrame) REngineDeferPaint(false);
-      // The memo this pass earned, then the gesture's frame.
-      s_blT1 = t1; s_blT2 = t2; s_blP1 = p1; s_blP2 = p2;
-      s_blTL = tL; s_blTR = tR;
-      s_blInk = ink; s_blLive = true; s_blPassMs = GetTickCount();
-      if(gestureFrame) DragFrameRedrawBudgeted();
-      else               ThrottledChartRedraw();
-      return;
+      if(ownGestureDeferral) REngineDeferPaint(false);
+      if(RBridgeActive() && s_blCanvas)
+      {
+         // The memo this pass earned, then the gesture's frame.
+         s_blT1 = t1; s_blT2 = t2; s_blP1 = p1; s_blP2 = p2;
+         s_blTL = tL; s_blTR = tR;
+         s_blInk = ink; s_blLive = true; s_blPassMs = GetTickCount();
+         if(!paintHeld)
+         {
+            if(gestureFrame) DragFrameRedrawBudgeted();
+            else               ThrottledChartRedraw();
+         }
+         return;
+      }
    }
    else if(s_blCanvas) { TH3BaseLadderObjectsMask(true); s_blCanvas = false; }
+   if(s_blObjectsMasked) TH3BaseLadderObjectsMask(true);
 #endif
 
    //=================================================================
@@ -513,6 +549,7 @@ void TH3BaseLadderRender()
    // colour, border style and width the zone shape took from the same
    // rows, so the picture is the zone's - for a quarter of the calls.
    //=================================================================
+   bool nativeOk = true;
    for(int k = -TH3_BXL_SIDE; k <= TH3_BXL_SIDE; k++)
    {
       if(k == 0) continue;                   // level 0 IS the box: it wears the box's own band
@@ -528,7 +565,11 @@ void TH3BaseLadderRender()
 
       if(!wanted || lvl <= 0.0 || zBot <= 0.0)
       {
-         if(s_blBand[idx]) { ObjectDelete(0, nm); s_blBand[idx] = false; }
+         if(s_blBand[idx])
+         {
+            if(!ObjectDelete(0, nm)) nativeOk=false;
+            s_blBand[idx] = false;
+         }
          continue;
       }
 
@@ -538,7 +579,11 @@ void TH3BaseLadderRender()
       bool born = false;
       if(!s_blBand[idx])
       {
+#ifdef BTRS_TEST_HOOKS
+         born = (g_btrsFailBaseNativeCreate ? false : ObjectCreate(0, nm, OBJ_RECTANGLE, 0, tL, zTop, tR, zBot));
+#else
          born = ObjectCreate(0, nm, OBJ_RECTANGLE, 0, tL, zTop, tR, zBot);
+#endif
          if(born)
          {
             ObjectSetInteger(0, nm, OBJPROP_BACK,       true);
@@ -553,13 +598,21 @@ void TH3BaseLadderRender()
          // A name that already exists (a restored chart) is ours to move,
          // never a reason to paint nothing (Touch rule 4).
          s_blBand[idx] = born || (ObjectFind(0, nm) >= 0);
+         if(s_blBand[idx] && !born)
+         {
+            const bool movedA = ObjectMove(0, nm, 0, tL, zTop);
+            const bool movedB = ObjectMove(0, nm, 1, tR, zBot);
+            if(!movedA || !movedB) { nativeOk=false; s_blBand[idx]=false; }
+         }
       }
       else
       {
          // Two moves: the write IS the existence test on this chart.
-         ObjectMove(0, nm, 0, tL, zTop);
-         ObjectMove(0, nm, 1, tR, zBot);
+         const bool movedA = ObjectMove(0, nm, 0, tL, zTop);
+         const bool movedB = ObjectMove(0, nm, 1, tR, zBot);
+         if(!movedA || !movedB) { nativeOk=false; s_blBand[idx]=false; }
       }
+      if(!s_blBand[idx]) nativeOk=false;
       if(s_blBand[idx] && !born && reInk)
       {
          ObjectSetInteger(0, nm, OBJPROP_COLOR, bandClr);
@@ -582,9 +635,14 @@ void TH3BaseLadderRender()
    if(pA > 0.0 && pB > 0.0)
    {
       bool born = false;
+      bool rungOk = false;
       if(ObjectFind(0, TH3_BXL_RUNG) < 0)
       {
+#ifdef BTRS_TEST_HOOKS
+         born = (g_btrsFailBaseNativeCreate ? false : ObjectCreate(0, TH3_BXL_RUNG, OBJ_FIBO, 0, tL, pA, tR, pB));
+#else
          born = ObjectCreate(0, TH3_BXL_RUNG, OBJ_FIBO, 0, tL, pA, tR, pB);
+#endif
          if(born)
          {
             ObjectSetInteger(0, TH3_BXL_RUNG, OBJPROP_WIDTH,      1);
@@ -617,11 +675,10 @@ void TH3BaseLadderRender()
             s_blTextsOk = false;             // a born object wears no captions yet
          }
       }
-      else
-      {
-         ObjectMove(0, TH3_BXL_RUNG, 0, tL, pA);
-         ObjectMove(0, TH3_BXL_RUNG, 1, tR, pB);
-      }
+      const bool movedA = ObjectMove(0, TH3_BXL_RUNG, 0, tL, pA);
+      const bool movedB = ObjectMove(0, TH3_BXL_RUNG, 1, tR, pB);
+      rungOk = (born || ObjectFind(0, TH3_BXL_RUNG) >= 0) && movedA && movedB;
+      if(!rungOk) nativeOk=false;
 
       // A pass whose INK rows did not move skips the eighteen ink writes: the
       // object already wears them, so the pixels cannot differ. A rung born by
@@ -646,38 +703,43 @@ void TH3BaseLadderRender()
 
       // The captions are a function of the HEIGHT (and the pip) alone, so a
       // move never rebuilds one and a resize pays eighteen writes once.
-      if(!TH3LabelsVisible())
+      if(rungOk && !TH3LabelsVisible())
       {
          if(s_blTextsOk || born || !s_blTextsClear)
          {
+            bool clearOk = true;
             for(int i = 0; i < TH3_BXL_LEVELS; i++)
                if(ObjectGetString(0, TH3_BXL_RUNG, OBJPROP_LEVELTEXT, i) != "")
-                  ObjectSetString(0, TH3_BXL_RUNG, OBJPROP_LEVELTEXT, i, "");
+                  if(!ObjectSetString(0, TH3_BXL_RUNG, OBJPROP_LEVELTEXT, i, "")) clearOk=false;
             s_blTextsOk = false;
-            s_blTextsClear = true;
+            s_blTextsClear = clearOk;
+            if(!clearOk) nativeOk=false;
          }
       }
-      else if(!s_blTextsOk || born || step != s_blTxStep || box != s_blTxBox || pip != s_blTxPip)
+      else if(rungOk && (!s_blTextsOk || born || step != s_blTxStep || box != s_blTxBox || pip != s_blTxPip))
       {
+         bool textsOk = true;
          for(int i = 0; i < TH3_BXL_LEVELS; i++)
          {
             const int k = TH3BaseLadderRungK(i);
-            ObjectSetString(0, TH3_BXL_RUNG, OBJPROP_LEVELTEXT, i,
-                            StringFormat("Step%s%d (%.1f) ========%.1f",
-                                         (k > 0 ? "+" : "-"), (k < 0 ? -k : k),
-                                         MathAbs((double)k) * step / pip, box / pip));
+            if(!ObjectSetString(0, TH3_BXL_RUNG, OBJPROP_LEVELTEXT, i,
+                                StringFormat("Step%s%d (%.1f) ========%.1f",
+                                             (k > 0 ? "+" : "-"), (k < 0 ? -k : k),
+                                             MathAbs((double)k) * step / pip, box / pip))) textsOk=false;
          }
          s_blTxStep = step; s_blTxBox = box; s_blTxPip = pip;
-         s_blTextsOk = true;
+         s_blTextsOk = textsOk;
          s_blTextsClear = false;
+         if(!textsOk) nativeOk=false;
       }
    }
 
    // THE BOX'S OWN CAPTION — `P=.. S=..` above the box's right edge.
    //=================================================================
+   bool capOk = !g_showTH3BaseLabel;
    if(!g_showTH3BaseLabel)
    {
-      if(ObjectFind(0, TH3_BXL_CAP) >= 0) ObjectDelete(0, TH3_BXL_CAP);
+      if(ObjectFind(0, TH3_BXL_CAP) >= 0 && !ObjectDelete(0, TH3_BXL_CAP)) capOk=false;
       s_blCapTxt   = "";
    }
    else
@@ -686,7 +748,11 @@ void TH3BaseLadderRender()
       bool labHere = (ObjectMove(0, TH3_BXL_CAP, 0, tBR, top) == true);
       if(!labHere)
       {
+#ifdef BTRS_TEST_HOOKS
+         labHere  = (g_btrsFailBaseNativeCreate ? false : ObjectCreate(0, TH3_BXL_CAP, OBJ_TEXT, 0, tBR, top));
+#else
          labHere  = ObjectCreate(0, TH3_BXL_CAP, OBJ_TEXT, 0, tBR, top);
+#endif
          labBorn  = labHere;
          if(labHere)
          {
@@ -699,25 +765,30 @@ void TH3BaseLadderRender()
       else if(reInk)
          ObjectSetInteger(0, TH3_BXL_CAP, OBJPROP_COLOR, lineInk);
 
+      capOk = labHere;
       if(labHere)
       {
          if((int)ObjectGetInteger(0, TH3_BXL_CAP, OBJPROP_ANCHOR) != (int)ANCHOR_LEFT_LOWER)
-            ObjectSetInteger(0, TH3_BXL_CAP, OBJPROP_ANCHOR, ANCHOR_LEFT_LOWER);
+            if(!ObjectSetInteger(0, TH3_BXL_CAP, OBJPROP_ANCHOR, ANCHOR_LEFT_LOWER)) capOk=false;
          const string capTxt = StringFormat("P=%.1fp  S=%.1fp", box / pip, step / pip);
          if(labBorn || capTxt != s_blCapTxt)
-            ObjectSetString(0, TH3_BXL_CAP, OBJPROP_TEXT, capTxt);
-         s_blCapTxt   = capTxt;
+            if(!ObjectSetString(0, TH3_BXL_CAP, OBJPROP_TEXT, capTxt)) capOk=false;
+         if(capOk) s_blCapTxt = capTxt;
       }
    }
+   if(!capOk) nativeOk=false;
 
    //=================================================================
    // The memo this pass earned, and its frame.
    //=================================================================
-   s_blT1 = t1; s_blT2 = t2; s_blP1 = p1; s_blP2 = p2;
-   s_blTL = tL; s_blTR = tR;
-   s_blInk    = ink;
-   s_blLive   = true;
-   s_blPassMs = GetTickCount();
+   s_blLive = nativeOk;
+   s_blPassMs = nativeOk ? GetTickCount() : 0;
+   if(nativeOk)
+   {
+      s_blT1 = t1; s_blT2 = t2; s_blP1 = p1; s_blP2 = p2;
+      s_blTL = tL; s_blTR = tR;
+      s_blInk = ink;
+   }
 
    // P-TH3-BAND-11c (2026-11-23) — THE GESTURE'S FRAME IS PAINTED, NOT PARKED.
    //
